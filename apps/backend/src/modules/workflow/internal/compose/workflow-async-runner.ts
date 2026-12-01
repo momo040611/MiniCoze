@@ -13,6 +13,7 @@ import {
   resolveValueRef,
   VariableScope,
 } from '../variable/variable-resolver';
+import { AnnotationNodeExecutor } from '../nodes/annotation-node.executor';
 import { CodeNodeExecutor } from '../nodes/code-node.executor';
 import { EndNodeExecutor } from '../nodes/end-node.executor';
 import { HttpNodeExecutor } from '../nodes/http-node.executor';
@@ -79,6 +80,7 @@ export class WorkflowAsyncRunner {
     variableNodeExecutor: VariableNodeExecutor,
     knowledgeNodeExecutor: KnowledgeNodeExecutor,
     pluginNodeExecutor: PluginNodeExecutor,
+    annotationNodeExecutor: AnnotationNodeExecutor,
   ) {
     this.executors = new Map<string, WorkflowNodeExecutor>([
       [startNodeExecutor.type, startNodeExecutor],
@@ -90,6 +92,7 @@ export class WorkflowAsyncRunner {
       [variableNodeExecutor.type, variableNodeExecutor],
       [knowledgeNodeExecutor.type, knowledgeNodeExecutor],
       [pluginNodeExecutor.type, pluginNodeExecutor],
+      [annotationNodeExecutor.type, annotationNodeExecutor],
     ]);
   }
 

@@ -3,6 +3,7 @@ import { Alert, Button, Drawer, Form, Input, Space, Switch, Tag, Typography, mes
 import { PlayCircleOutlined } from '@ant-design/icons';
 import {
   runWorkflowStreamRemote,
+  saveWorkflowDraftDefinitionRemote,
   saveWorkflowDraftRemote,
   toRunnableWorkflowDefinition,
   type WorkflowCanvasData,
@@ -300,7 +301,8 @@ function RunTestPanel({ open, workflowId, canvasData, onClose }: RunTestPanelPro
     if (event.type === 'run.failed') {
       const errorMessage = event.errorMessage ?? event.error ?? '工作流运行失败';
       runFailedRef.current = true;
-      setRunId(event.runId);
+      // 运行前失败（校验/权限/版本）时后端没有 runId，用 null 而不是空串占位。
+      setRunId(event.runId || null);
       setRunStatus('FAILED');
       setRunError(errorMessage);
       activeNodeKeyRef.current = {};
@@ -338,8 +340,12 @@ function RunTestPanel({ open, workflowId, canvasData, onClose }: RunTestPanelPro
 
     try {
       const runnableDefinition = toRunnableWorkflowDefinition(canvasData);
-      await saveWorkflowDraftRemote(workflowId, runnableDefinition);
-      await runWorkflowStreamRemote(workflowId, { input }, handleStreamEvent);
+      // 原样保存可运行定义：不能走 saveWorkflowDraftRemote，它会二次归一化
+      // 把对象形 data.inputs 打散，后端执行器将读不到任何节点参数。
+      await saveWorkflowDraftDefinitionRemote(workflowId, runnableDefinition);
+      // useDraft: 试运行必须跑刚保存的草稿；否则后端 resolveRunVersion 会优先
+      // 返回已发布版本，改完画布点试运行看到的仍是旧结果。
+      await runWorkflowStreamRemote(workflowId, { input, useDraft: true }, handleStreamEvent);
 
       if (runFailedRef.current) {
         message.error('试运行失败');

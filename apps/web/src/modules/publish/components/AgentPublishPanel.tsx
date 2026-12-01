@@ -636,7 +636,7 @@ export function AgentPublishPanel() {
                               <strong>接口地址：</strong>
                             </Text>
                             <pre className={styles.preCode}>
-{`POST /api/public/agents/${webConfig?.slug ?? '{slug}'}/stream`}
+{`POST /api/public/agent-runs/stream`}
 </pre>
                           </div>
 
@@ -697,7 +697,7 @@ event: stream.done         → 流结束`}
                                 children: (
                                   <pre className={styles.preCode}>
 {`curl -X POST \\
-  "https://{host}/api/public/agents/${webConfig?.slug ?? '{slug}'}/stream" \\
+  "https://{host}/api/public/agent-runs/stream" \\
   -H "Authorization: Bearer YOUR_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"message": "你好，请介绍一下自己"}' \\
@@ -713,7 +713,7 @@ event: stream.done         → 流结束`}
 {`import requests
 import json
 
-url = "https://{host}/api/public/agents/${webConfig?.slug ?? '{slug}'}/stream"
+url = "https://{host}/api/public/agent-runs/stream"
 headers = {
     "Authorization": "Bearer YOUR_API_KEY",
     "Content-Type": "application/json"
@@ -739,7 +739,7 @@ for line in response.iter_lines():
                                   <pre className={styles.preCode}>
 {`// 使用 fetch + ReadableStream 处理 SSE
 const response = await fetch(
-  "https://{host}/api/public/agents/${webConfig?.slug ?? '{slug}'}/stream",
+  "https://{host}/api/public/agent-runs/stream",
   {
     method: "POST",
     headers: {

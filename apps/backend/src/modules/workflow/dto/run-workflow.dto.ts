@@ -1,6 +1,13 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsInt, IsObject, IsOptional, IsString, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsInt,
+  IsObject,
+  IsOptional,
+  IsString,
+  Min,
+} from 'class-validator';
 
 export class RunWorkflowDto {
   @ApiPropertyOptional({
@@ -30,4 +37,13 @@ export class RunWorkflowDto {
   @IsOptional()
   @IsString()
   sessionId?: string;
+
+  @ApiPropertyOptional({
+    example: true,
+    description:
+      '画布试运行：强制使用当前草稿定义。不传时默认优先执行已发布版本（见 version）。',
+  })
+  @IsOptional()
+  @IsBoolean()
+  useDraft?: boolean;
 }

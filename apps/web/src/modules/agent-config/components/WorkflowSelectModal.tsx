@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import { message } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { getWorkflowListRemote, type Workflow } from '../../../api/workflows';
 import { getCurrentWorkspaceId } from '../../../api/workspace';
@@ -32,7 +33,7 @@ export function WorkflowSelectModal({ visible, onClose, onSelect, onRemove, sele
   const [items, setItems] = useState<Workflow[]>([]);
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState('DRAFT');
+  const [statusFilter, setStatusFilter] = useState('all');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -52,7 +53,9 @@ export function WorkflowSelectModal({ visible, onClose, onSelect, onRemove, sele
       load();
       setSearch('');
       setSelectedId(null);
-      setStatusFilter('DRAFT');
+      // 默认展示全部：后端只允许绑定「已发布」的工作流，若默认只列 DRAFT，
+      // 用户能勾选的恰恰是必然绑定失败的那批，表现为「工作流加不进去」。
+      setStatusFilter('all');
     }
   }, [visible, load]);
 
@@ -123,7 +126,7 @@ export function WorkflowSelectModal({ visible, onClose, onSelect, onRemove, sele
                   </svg>
                 </span>
               </button>
-              <button className={styles.importBtn}>
+              <button className={styles.importBtn} disabled title="暂不支持导入工作流">
                 <span className={styles.importBtnIcon}>
                   <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
                     <path d="M7 2V10M7 10L4 7M7 10L10 7" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
@@ -190,7 +193,12 @@ export function WorkflowSelectModal({ visible, onClose, onSelect, onRemove, sele
                   const isSelected = selectedId === wf.id;
                   const isAlreadyAdded = (selectedIds ?? []).includes(wf.id);
                   const status = wf.status ?? 'DRAFT';
-                  const statusLabel = STATUS_LABELS[status] ?? status;
+                  // 后端绑定服务要求工作流已发布（有 currentVersionId），
+                  // 未发布草稿勾了也必然 400，这里直接禁止选中并说明原因。
+                  const isBindable = status !== 'DRAFT';
+                  const statusLabel = isBindable
+                    ? (STATUS_LABELS[status] ?? status)
+                    : '未发布（需先发布才能绑定）';
 
                   return (
                     <div
@@ -199,6 +207,10 @@ export function WorkflowSelectModal({ visible, onClose, onSelect, onRemove, sele
                       onClick={() => {
                         if (isAlreadyAdded) {
                           onRemove?.(wf.id);
+                          return;
+                        }
+                        if (!isBindable) {
+                          message.warning('该工作流尚未发布，请先发布后再添加');
                           return;
                         }
                         setSelectedId(isSelected ? null : wf.id);
@@ -238,16 +250,24 @@ export function WorkflowSelectModal({ visible, onClose, onSelect, onRemove, sele
                       <div className={styles.wfCardRight}>
                         <button
                           className={`${styles.wfAddBtn} ${isAlreadyAdded ? styles.wfRemoveBtn : ''}`}
+                          disabled={!isBindable && !isAlreadyAdded}
+                          title={
+                            !isBindable && !isAlreadyAdded
+                              ? '未发布的工作流无法绑定，请先到工作流页发布'
+                              : undefined
+                          }
                           onClick={(e) => {
                             e.stopPropagation();
                             if (isAlreadyAdded) {
                               onRemove?.(wf.id);
-                            } else {
+                            } else if (isBindable) {
                               onSelect(wf);
+                            } else {
+                              message.warning('该工作流尚未发布，请先发布后再添加');
                             }
                           }}
                         >
-                          {isAlreadyAdded ? '移除' : '添加'}
+                          {isAlreadyAdded ? '移除' : isBindable ? '添加' : '未发布'}
                         </button>
                       </div>
 
@@ -289,6 +309,10 @@ export function WorkflowSelectModal({ visible, onClose, onSelect, onRemove, sele
             onClick={() => {
               const selected = items.find((item) => item.id === selectedId);
               if (selected) {
+                if ((selected.status ?? 'DRAFT') === 'DRAFT') {
+                  message.warning('该工作流尚未发布，请先发布后再添加');
+                  return;
+                }
                 onSelect(selected);
                 onClose();
               }

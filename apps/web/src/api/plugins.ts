@@ -409,11 +409,7 @@ export async function testTool(
   };
 }
 
-export async function getAgentTools(agentId: string): Promise<IToolCallRecord[]> {
-  void agentId;
-  return [];
-}
-
+/** 读取某 Agent 已绑定的插件工具（供编排回显/校验使用）。 */
 export async function getAgentToolBinding(agentId: string): Promise<IAgentToolBinding> {
   const bindingsPayload = await http.get<ApiEnvelope<BackendAgentPluginBinding[]>>(`agents/${agentId}/plugins`);
   const bindings = bindingsPayload.data.filter((binding) => binding.status === 'ACTIVE');
@@ -441,8 +437,14 @@ export async function bindAgentTools(agentId: string, tools: IPluginTool[]): Pro
       if (pluginMap.has(pluginId)) return;
       try {
         pluginMap.set(pluginId, await getPluginDetail(pluginId));
-      } catch {
-        // Ignore stale local selections; backend validation remains authoritative.
+      } catch (error) {
+        // 不能再静默跳过：跳过后 bindings 会缺该插件，replaceForAgent 的
+        // deleteMany 会把用户已选但拉取失败的插件直接解绑，且上层毫无感知。
+        throw new Error(
+          `插件 ${pluginId} 详情获取失败，绑定未写入：${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
       }
     }),
   );

@@ -27,6 +27,17 @@ import { formatFileSize } from '../../homepage/utils/format';
 import { MarkdownRenderer } from '../../homepage/components/chat/MarkdownRenderer';
 import styles from '../index.module.css';
 
+// 后端异常消息多为英文，直接展示给公开访问者不可读；统一映射为中文提示。
+function resolveLoadErrorMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message.trim() : '';
+  if (!raw) return '加载失败，请稍后重试';
+  if (/does not exist|not found|disabled|unavailable/i.test(raw)) {
+    return '该智能体不存在或已下线';
+  }
+  // 纯英文（后端未翻译）用兜底文案；已含中文的业务错误原样展示。
+  return /[\u4e00-\u9fa5]/.test(raw) ? raw : '加载失败，请稍后重试';
+}
+
 // ==================== 类型 ====================
 
 type MessageStatus = 'sending' | 'streaming' | 'success' | 'failed';
@@ -138,7 +149,7 @@ export function SharePage({ embedded = false }: { embedded?: boolean } = {}) {
     setLoadError(null);
     getPublicAgent(slug)
       .then(setAgent)
-      .catch((err) => setLoadError(err?.message ?? '加载失败'))
+      .catch((err) => setLoadError(resolveLoadErrorMessage(err)))
       .finally(() => setLoading(false));
 
     return () => abortRef.current?.abort();
@@ -564,6 +575,21 @@ export function SharePage({ embedded = false }: { embedded?: boolean } = {}) {
                 <MarkdownRenderer content={agent.openingMessage} />
               </div>
             )}
+            {agent.openingQuestionsEnabled &&
+              (agent.openingQuestions ?? []).length > 0 && (
+                <div className={styles.shareOpeningQuestions}>
+                  {(agent.openingQuestions ?? []).map((question) => (
+                    <button
+                      key={question}
+                      type="button"
+                      className={styles.shareOpeningQuestion}
+                      onClick={() => doSend(question)}
+                    >
+                      {question}
+                    </button>
+                  ))}
+                </div>
+              )}
           </div>
         )}
       </div>

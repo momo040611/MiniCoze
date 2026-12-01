@@ -54,6 +54,10 @@ export interface PublicAgentInfo {
   description: string | null;
   avatarUrl: string | null;
   openingMessage: string | null;
+  // 编排模式与开场问题：随发布版本快照返回，可选以兼容旧后端。
+  mode?: string;
+  openingQuestions?: string[];
+  openingQuestionsEnabled?: boolean;
 }
 
 /** 通过 slug 获取公开智能体信息（无需登录） */

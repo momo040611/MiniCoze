@@ -49,6 +49,8 @@ export class AgentService {
         temperature: createAgentDto.temperature,
         openingMessage: createAgentDto.openingMessage,
         contextLimit: createAgentDto.contextLimit,
+        mode: createAgentDto.mode,
+        orchestration: createAgentDto.orchestration,
       },
     });
 
@@ -153,6 +155,9 @@ export class AgentService {
       temperature: snapshot.agent.temperature,
       openingMessage: snapshot.agent.openingMessage,
       contextLimit: snapshot.agent.contextLimit,
+      // 运行时代理配置以发布快照为准；旧快照缺字段时回落到 Agent 表草稿值。
+      mode: snapshot.agent.mode ?? agent.mode,
+      orchestration: snapshot.agent.orchestration ?? agent.orchestration,
     };
   }
 
@@ -197,6 +202,8 @@ export class AgentService {
         temperature: updateAgentDto.temperature,
         openingMessage: updateAgentDto.openingMessage,
         contextLimit: updateAgentDto.contextLimit,
+        mode: updateAgentDto.mode,
+        orchestration: updateAgentDto.orchestration,
       },
     });
 
@@ -251,6 +258,8 @@ export class AgentService {
       temperature: agent.temperature,
       openingMessage: agent.openingMessage,
       contextLimit: agent.contextLimit,
+      mode: agent.mode,
+      orchestration: agent.orchestration,
       status: agent.status,
       createdAt: formatShanghaiDateTime(agent.createdAt),
       updatedAt: formatShanghaiDateTime(agent.updatedAt),

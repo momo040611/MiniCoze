@@ -96,7 +96,10 @@ export function PluginList() {
   }, [data]);
 
   const handleToggle = async (plugin: IPlugin) => {
-    const nextEnabled = !plugin.enabled;
+    // 启停按钮控制的是 status，不能由 enabled 反推：
+    // enabled = ACTIVE && invocationEnabled，当 invocationEnabled=false 时
+    // 会永远算出 nextEnabled=true，导致该插件怎么点都停不掉。
+    const nextEnabled = plugin.status !== 'ACTIVE';
     try {
       await toggle(plugin.id, nextEnabled);
       message.success(nextEnabled ? '插件已启用' : '插件已停用');
@@ -283,9 +286,9 @@ export function PluginList() {
                           <div className={styles.actions} onClick={(event) => event.stopPropagation()}>
                             <Button onClick={() => navigate(`/plugins/${plugin.id}`)}>查看详情</Button>
                             <Popconfirm
-                              title={plugin.enabled ? '停用插件' : '启用插件'}
+                              title={plugin.status === 'ACTIVE' ? '停用插件' : '启用插件'}
                               description={
-                                plugin.enabled
+                                plugin.status === 'ACTIVE'
                                   ? '停用后，该插件下的工具将无法被调用。'
                                   : '启用后，该插件工具可用于测试和绑定。'
                               }
@@ -293,8 +296,11 @@ export function PluginList() {
                               cancelText="取消"
                               onConfirm={() => void handleToggle(plugin)}
                             >
-                              <Button type={plugin.enabled ? 'default' : 'primary'} danger={plugin.enabled}>
-                                {plugin.enabled ? '停用' : '启用'}
+                              <Button
+                                type={plugin.status === 'ACTIVE' ? 'default' : 'primary'}
+                                danger={plugin.status === 'ACTIVE'}
+                              >
+                                {plugin.status === 'ACTIVE' ? '停用' : '启用'}
                               </Button>
                             </Popconfirm>
                           </div>

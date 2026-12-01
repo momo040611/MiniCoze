@@ -9,6 +9,7 @@ import { AgentWorkflowBindingController } from './agent-workflow-binding.control
 import { AgentWorkflowBindingService } from './agent-workflow-binding.service';
 import { WorkflowAsyncRunner } from './internal/compose/workflow-async-runner';
 import { WorkflowCancellationRegistry } from './internal/execute/workflow-cancellation.registry';
+import { AnnotationNodeExecutor } from './internal/nodes/annotation-node.executor';
 import { CodeNodeExecutor } from './internal/nodes/code-node.executor';
 import { EndNodeExecutor } from './internal/nodes/end-node.executor';
 import { HttpNodeExecutor } from './internal/nodes/http-node.executor';
@@ -56,6 +57,7 @@ import { WorkflowToolRegistryService } from './workflow-tool-registry.service';
     VariableNodeExecutor,
     KnowledgeNodeExecutor,
     PluginNodeExecutor,
+    AnnotationNodeExecutor,
     WorkflowVariableService,
   ],
   exports: [

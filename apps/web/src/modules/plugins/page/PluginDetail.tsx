@@ -435,16 +435,16 @@ export function PluginDetail() {
       ),
     },
     {
-      title: '??',
+      title: '操作',
       key: 'action',
       width: 140,
       render: (_value: unknown, tool) => (
         <Space>
           <Button type="link" disabled={!data?.enabled || !tool.enabled} onClick={() => setTestingTool(tool)}>
-            ??
+            测试
           </Button>
           <Button type="link" onClick={() => openEditTool(tool)}>
-            ??
+            编辑
           </Button>
         </Space>
       ),
@@ -452,9 +452,9 @@ export function PluginDetail() {
   ];
 
   const invocationColumns: ColumnsType<IPluginInvocation> = [
-    { title: '??', dataIndex: 'toolCode', key: 'toolCode', width: 160 },
+    { title: '工具', dataIndex: 'toolCode', key: 'toolCode', width: 160 },
     {
-      title: '??',
+      title: '状态',
       dataIndex: 'status',
       key: 'status',
       width: 120,
@@ -463,20 +463,20 @@ export function PluginDetail() {
       ),
     },
     {
-      title: '??',
+      title: '耗时',
       dataIndex: 'durationMs',
       key: 'durationMs',
       width: 100,
       render: (value: number | null) => (value === null ? '-' : `${value} ms`),
     },
     {
-      title: '????',
+      title: '调用参数',
       dataIndex: 'argsSummary',
       key: 'argsSummary',
       render: (value: unknown) => <pre className={styles.schema}>{JSON.stringify(value, null, 2)}</pre>,
     },
     {
-      title: '?? / ??',
+      title: '结果 / 错误',
       key: 'result',
       render: (_value: unknown, record) => (
         <pre className={styles.schema}>
@@ -484,7 +484,7 @@ export function PluginDetail() {
         </pre>
       ),
     },
-    { title: '????', dataIndex: 'startedAt', key: 'startedAt', width: 180 },
+    { title: '开始时间', dataIndex: 'startedAt', key: 'startedAt', width: 180 },
   ];
 
   if (loading) {

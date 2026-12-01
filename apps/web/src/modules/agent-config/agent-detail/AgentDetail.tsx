@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { message } from 'antd';
 import styles from './agent-detail.module.css';
 import type { AgentMode, AgentDetailData } from './types';
 import { MODEL_OPTIONS } from '../../../api/agent-config/model-options';
@@ -56,6 +57,7 @@ export function AgentDetail({ agent, onBack, onAgentUpdated }: Props) {
     saveStateRef,
     handleSave,
     performAutoSave,
+    flushPendingSave,
     autoSaveTimerRef,
     saving,
     saved,
@@ -116,13 +118,38 @@ export function AgentDetail({ agent, onBack, onAgentUpdated }: Props) {
     };
   }, [dirty, saving, performAutoSave, autoSaveTimerRef]);
 
+  // 有未保存改动时，刷新/关闭页面给出浏览器原生确认，避免改动静默丢失。
+  useEffect(() => {
+    if (!dirty) return;
+    const handler = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [dirty]);
+
+  // 点「返回」时先 flush 掉 debounce 中的待保存配置，再真正离开。
+  const handleBack = useCallback(() => {
+    void flushPendingSave().then((ok) => {
+      if (!ok) {
+        message.error('离开前自动保存失败，改动可能未保存');
+      }
+      onBack();
+    });
+  }, [flushPendingSave, onBack]);
+
   const handlePublish = useCallback(async () => {
     if (publishing) return;
     setPublishing(true);
     try {
-      // 发布前先保存草稿
+      // 发布前先保存草稿；保存失败必须中断发布，否则发布的是旧配置。
       if (dirty) {
-        await handleSave();
+        const savedOk = await handleSave();
+        if (!savedOk) {
+          alert('保存未完成，已中止发布，请重试保存后再发布');
+          return;
+        }
       }
       // 1. 检查是否满足发布条件
       const checkResult = await checkAgent(agent.id);
@@ -139,9 +166,8 @@ export function AgentDetail({ agent, onBack, onAgentUpdated }: Props) {
       setStatus('ACTIVE');
       onAgentUpdated();
     } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : '操作失败';
-      alert(`发布失败：${message}`);
+      const errorText = err instanceof Error ? err.message : '操作失败';
+      alert(`发布失败：${errorText}`);
     } finally {
       setPublishing(false);
     }
@@ -155,9 +181,8 @@ export function AgentDetail({ agent, onBack, onAgentUpdated }: Props) {
       setStatus('DRAFT');
       onAgentUpdated();
     } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : '操作失败';
-      alert(`下线失败：${message}`);
+      const errorText = err instanceof Error ? err.message : '操作失败';
+      alert(`下线失败：${errorText}`);
     } finally {
       setPublishing(false);
     }
@@ -210,7 +235,7 @@ export function AgentDetail({ agent, onBack, onAgentUpdated }: Props) {
         dirty={dirty}
         status={status}
         publishing={publishing}
-        onBack={onBack}
+        onBack={handleBack}
         onEdit={handleEdit}
         onModeChange={handleModeChange}
         onSave={handleSave}

@@ -14,6 +14,8 @@ interface MockAgent {
   workspaceId: string;
   openingMessage: string | null;
   contextLimit: number;
+  mode: string;
+  orchestration: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -29,6 +31,8 @@ const mockAgents: MockAgent[] = [
     temperature: 0.7,
     openingMessage: null,
     contextLimit: 20,
+    mode: 'chat',
+    orchestration: '',
     status: 'ACTIVE',
     workspaceId: 'default-workspace',
     createdAt: '2025-06-01T00:00:00Z',
@@ -44,6 +48,8 @@ const mockAgents: MockAgent[] = [
     temperature: 0.5,
     openingMessage: null,
     contextLimit: 20,
+    mode: 'chat',
+    orchestration: '',
     status: 'ACTIVE',
     workspaceId: 'default-workspace',
     createdAt: '2025-06-02T00:00:00Z',
@@ -78,6 +84,8 @@ export function setupAgentMocks() {
       model?: string;
       temperature?: number;
       status?: string;
+      mode?: string;
+      orchestration?: string;
     };
     const newAgent: MockAgent = {
       id: `agent-${Date.now()}`,
@@ -89,6 +97,8 @@ export function setupAgentMocks() {
       temperature: params.temperature ?? 0.7,
       openingMessage: null,
       contextLimit: 20,
+      mode: params.mode ?? 'chat',
+      orchestration: params.orchestration ?? '',
       status: params.status ?? 'ACTIVE',
       workspaceId: params.workspaceId,
       createdAt: new Date().toISOString(),
@@ -109,6 +119,8 @@ export function setupAgentMocks() {
       temperature?: number;
       openingMessage?: string;
       contextLimit?: number;
+      mode?: string;
+      orchestration?: string;
     };
     const agentId = path.split('/').pop() ?? '';
     const agent = mockAgents.find((a) => a.id === agentId);
@@ -121,6 +133,8 @@ export function setupAgentMocks() {
       if (params.temperature !== undefined) agent.temperature = params.temperature;
       if (params.openingMessage !== undefined) agent.openingMessage = params.openingMessage;
       if (params.contextLimit !== undefined) agent.contextLimit = params.contextLimit;
+      if (params.mode !== undefined) agent.mode = params.mode;
+      if (params.orchestration !== undefined) agent.orchestration = params.orchestration;
       agent.updatedAt = new Date().toISOString();
     }
     return { code: 0, message: 'ok', data: agent };

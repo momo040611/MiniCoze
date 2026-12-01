@@ -519,6 +519,9 @@ export class PublishService {
         temperature: agent.temperature,
         openingMessage: agent.openingMessage,
         contextLimit: agent.contextLimit,
+        // 编排模式与配置随版本固化，保证发布后可复现、公开访问可读取。
+        mode: agent.mode,
+        orchestration: agent.orchestration,
       },
       workflows: agent.workflows.map((binding) => ({
         bindingId: binding.id,

@@ -368,6 +368,32 @@
   margin-top: 16px;
 }
 
+.shareOpeningQuestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  max-width: 80%;
+  margin-top: 16px;
+}
+
+.shareOpeningQuestion {
+  font-size: 13px;
+  color: #1677ff;
+  background: #fff;
+  border: 1px solid #bae0ff;
+  border-radius: 16px;
+  padding: 6px 14px;
+  cursor: pointer;
+  line-height: 1.5;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.shareOpeningQuestion:hover {
+  background: #e6f4ff;
+  border-color: #1677ff;
+}
+
 .shareOpeningQs {
   display: flex;
   flex-wrap: wrap;

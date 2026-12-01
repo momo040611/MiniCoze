@@ -26,6 +26,9 @@ export interface PublicAgentInfo {
   description: string | null;
   avatarUrl: string | null;
   openingMessage: string | null;
+  mode: string;
+  openingQuestions: string[];
+  openingQuestionsEnabled: boolean;
 }
 
 interface PublishedAgentRunTarget {
@@ -55,13 +58,57 @@ export class PublicAgentService {
 
   async getPublicAgentBySlug(slug: string): Promise<PublicAgentInfo> {
     const target = await this.findPublicAgentTargetBySlug(slug);
+    const opening = this.resolveOpeningConfig(
+      target.snapshot.agent.orchestration,
+    );
 
     return {
       name: target.snapshot.agent.name,
       description: target.snapshot.agent.description,
       avatarUrl: target.snapshot.agent.avatarUrl,
       openingMessage: target.snapshot.agent.openingMessage,
+      // 编排配置不整体下发（含内部资源 ID），只暴露公开页展示所需的部分。
+      mode: target.snapshot.agent.mode ?? 'chat',
+      ...opening,
     };
+  }
+
+  /**
+   * 从版本快照的编排配置里提取开场问题。
+   * 旧快照没有 orchestration，或内容损坏时一律回落为空，避免影响公开访问。
+   */
+  private resolveOpeningConfig(orchestration: string | undefined): {
+    openingQuestions: string[];
+    openingQuestionsEnabled: boolean;
+  } {
+    const empty = { openingQuestions: [], openingQuestionsEnabled: false };
+    if (!orchestration) {
+      return empty;
+    }
+
+    try {
+      const parsed = JSON.parse(orchestration) as Record<string, unknown>;
+      if (!parsed || typeof parsed !== 'object') {
+        return empty;
+      }
+      const rawOpening = parsed.opening;
+      if (!rawOpening || typeof rawOpening !== 'object') {
+        return empty;
+      }
+      const opening = rawOpening as Record<string, unknown>;
+      const questions = Array.isArray(opening.openingQuestions)
+        ? opening.openingQuestions.filter(
+            (item): item is string => typeof item === 'string' && item.trim() !== '',
+          )
+        : [];
+
+      return {
+        openingQuestions: questions,
+        openingQuestionsEnabled: opening.openingQuestionsEnabled === true,
+      };
+    } catch {
+      return empty;
+    }
   }
 
   async createWebChatStream(

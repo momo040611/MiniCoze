@@ -37,6 +37,9 @@ export class WorkflowToolExecutionService {
       input: workflowInput,
       agentId: input.context.agentId,
       conversationId: input.context.conversationId,
+      // 用当前会话作为 session 变量的作用域键，否则工作流里的
+      // variable(set session) 节点会抛「需要提供 sessionId」并拖垮整个 Agent 运行。
+      sessionId: input.context.conversationId,
     });
 
     const metadata = {

@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
+import { message } from 'antd';
 import type { AgentMode } from '../types';
 import { updateAgent } from '../../../../api/agent-config/index';
 import { bindAgentTools, getPluginDetail } from '../../../../api/plugins';
@@ -16,6 +17,8 @@ interface SaveState {
   openingMessage: string;
   contextLimit: number;
 }
+
+type SaveOutcome = { ok: true } | { ok: false; error: unknown };
 
 interface UseAgentSaveOptions {
   agentId: string;
@@ -48,27 +51,36 @@ function collectWorkflowIds(config: OrchestrationConfig): string[] {
   return Array.from(ids);
 }
 
-/** 同步插件绑定到后端（静默失败，不影响主保存流程） */
-async function syncPluginBindings(agentId: string, orchestration: string): Promise<void> {
-  try {
-    const config = parseOrchestration(orchestration);
-    const pluginIds = collectPluginIds(config);
-
-    // 获取各插件详情并收集所有 tool
-    const pluginDetails = await Promise.all(
-      pluginIds.map((id) => getPluginDetail(id).catch(() => null)),
-    );
-    const allTools = pluginDetails
-      .filter((p): p is NonNullable<typeof p> => p !== null)
-      .flatMap((p) => p.tools.filter((t) => t.enabled));
-
-    await bindAgentTools(agentId, allTools);
-  } catch (err) {
-    console.error('[插件绑定同步失败]', err);
+function formatBindingError(error: unknown): string {
+  if (error instanceof Error && error.message) {
+    return error.message;
   }
+  const maybe = error as { response?: { data?: { message?: string } } } | null;
+  return maybe?.response?.data?.message ?? String(error ?? '未知错误');
 }
 
-/** 同步知识库绑定到后端（静默失败，不影响主保存流程） */
+/** 同步插件绑定到后端（失败上抛，由保存流程统一汇总提示） */
+async function syncPluginBindings(agentId: string, orchestration: string): Promise<void> {
+  const config = parseOrchestration(orchestration);
+  const pluginIds = collectPluginIds(config);
+
+  // 任一插件详情拉取失败都必须上抛：否则会用不完整的 bindings 覆盖后端，
+  // replaceForAgent 的 deleteMany 会把已有绑定清空，用户却完全无感知。
+  const pluginDetails = await Promise.all(
+    pluginIds.map(async (id) => {
+      const detail = await getPluginDetail(id);
+      if (!detail) {
+        throw new Error(`插件 ${id} 详情获取失败`);
+      }
+      return detail;
+    }),
+  );
+  const allTools = pluginDetails.flatMap((p) => p.tools.filter((t) => t.enabled));
+
+  await bindAgentTools(agentId, allTools);
+}
+
+/** 同步知识库绑定到后端（失败上抛，由保存流程统一汇总提示） */
 async function syncKnowledgeBindings(agentId: string, orchestration: string): Promise<void> {
   const config = parseOrchestration(orchestration);
   const knowledgeBaseIds = collectKnowledgeBaseIds(config);
@@ -82,7 +94,7 @@ async function syncKnowledgeBindings(agentId: string, orchestration: string): Pr
   );
 }
 
-/** 同步工作流绑定到后端（静默失败，不影响主保存流程） */
+/** 同步工作流绑定到后端（失败上抛，由保存流程统一汇总提示） */
 async function syncWorkflowBindings(agentId: string, orchestration: string): Promise<void> {
   const config = parseOrchestration(orchestration);
   const workflowIds = collectWorkflowIds(config);
@@ -100,8 +112,9 @@ export function useAgentSave({ agentId, onAgentUpdated, onSaveCompleted }: UseAg
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [autoSaveError, setAutoSaveError] = useState(false);
-  const savingRef = useRef(false);
-  const isAutoSavingRef = useRef(false);
+  // 手动保存与自动保存共用同一个「在途保存」Promise：两个入口都复用它，
+  // 避免并发发出两个 PATCH（P1-8）。
+  const saveInFlightRef = useRef<Promise<SaveOutcome> | null>(null);
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveStateRef = useRef<SaveState>({
     mode: 'chat' as AgentMode,
@@ -113,8 +126,12 @@ export function useAgentSave({ agentId, onAgentUpdated, onSaveCompleted }: UseAg
     contextLimit: 0,
   });
 
+  // 自动保存 1.5s 触发一次，绑定持续失败时避免反复弹同一个提示。
+  const lastBindingWarningRef = useRef('');
+
   const doSave = useCallback(async () => {
     const current = saveStateRef.current;
+    // 主字段保存失败属于致命错误：必须让 handleSave 返回失败并中断后续发布。
     await updateAgent(agentId, {
       mode: current.mode,
       persona: current.persona,
@@ -124,12 +141,39 @@ export function useAgentSave({ agentId, onAgentUpdated, onSaveCompleted }: UseAg
       openingMessage: current.openingMessage,
       contextLimit: current.contextLimit,
     });
-    await Promise.all([
-      // 插件绑定失败仍保持原有静默策略；资源绑定失败会阻止保存成功提示和后续发布。
+
+    // 资源绑定与主字段保存解耦：
+    // - 绑定失败不再拖垮整次保存（否则主字段已写库却弹「保存失败」，形成半保存状态）
+    // - 但必须显式提示，不能像以前那样 console.error 一下就静默吞掉
+    //   （表现为「UI 显示已保存、插件/工作流其实从未绑上」）。
+    const labels = ['插件', '知识库', '工作流'];
+    const results = await Promise.allSettled([
       syncPluginBindings(agentId, current.orchestration),
       syncKnowledgeBindings(agentId, current.orchestration),
       syncWorkflowBindings(agentId, current.orchestration),
     ]);
+    const failures = results
+      .map((result, index) =>
+        result.status === 'rejected'
+          ? `${labels[index]}：${formatBindingError(result.reason)}`
+          : null,
+      )
+      .filter((item): item is string => item !== null);
+
+    if (failures.length > 0) {
+      console.error('[资源绑定同步失败]', failures);
+      const signature = failures.join('|');
+      if (lastBindingWarningRef.current !== signature) {
+        message.warning({
+          content: `主配置已保存，但资源绑定失败：${signature}。请检查插件是否已启用、工作流是否已发布。`,
+          duration: 6,
+        });
+        lastBindingWarningRef.current = signature;
+      }
+    } else {
+      lastBindingWarningRef.current = '';
+    }
+
     setSaved(true);
     setAutoSaveError(false);
     setTimeout(() => setSaved(false), 2000);
@@ -137,39 +181,80 @@ export function useAgentSave({ agentId, onAgentUpdated, onSaveCompleted }: UseAg
     onAgentUpdated();
   }, [agentId, onAgentUpdated, onSaveCompleted]);
 
-  const performAutoSave = useCallback(async () => {
-    if (savingRef.current) return;
-    if (isAutoSavingRef.current) return;
-    isAutoSavingRef.current = true;
-    try {
-      await doSave();
-    } catch (err) {
-      console.error('[自动保存失败]', err);
-      setAutoSaveError(true);
-    } finally {
-      isAutoSavingRef.current = false;
+  /**
+   * 统一的保存入口：若已有（手动或自动）保存在途，直接复用它的结果。
+   * 返回结构保留原始错误，交给各入口按需提示。
+   */
+  const runSave = useCallback((): Promise<SaveOutcome> => {
+    if (saveInFlightRef.current) {
+      return saveInFlightRef.current;
     }
+
+    const task = doSave()
+      .then((): SaveOutcome => ({ ok: true }))
+      .catch((error): SaveOutcome => ({ ok: false, error }));
+    saveInFlightRef.current = task;
+    void task.finally(() => {
+      if (saveInFlightRef.current === task) {
+        saveInFlightRef.current = null;
+      }
+    });
+    return task;
   }, [doSave]);
 
-  const handleSave = useCallback(async () => {
-    if (savingRef.current) return;
+  const performAutoSave = useCallback(async () => {
+    const outcome = await runSave();
+    if (!outcome.ok) {
+      console.error('[自动保存失败]', outcome.error);
+      setAutoSaveError(true);
+    }
+  }, [runSave]);
+
+  const handleSave = useCallback(async (): Promise<boolean> => {
     setSaving(true);
-    savingRef.current = true;
     try {
-      await doSave();
-    } catch (err) {
-      console.error('[手动保存失败]', err);
-      alert('保存失败，请稍后重试');
+      const outcome = await runSave();
+      if (!outcome.ok) {
+        console.error('[手动保存失败]', outcome.error);
+        message.error(`保存失败：${formatBindingError(outcome.error)}`);
+        return false;
+      }
+      return true;
     } finally {
       setSaving(false);
-      savingRef.current = false;
     }
-  }, [doSave]);
+  }, [runSave]);
 
+  /**
+   * 离开页面前把 debounce 中的待保存配置落库（P1-7）。
+   * 有在途保存时复用它，不重复发请求；返回是否保存成功。
+   */
+  const flushPendingSave = useCallback(async (): Promise<boolean> => {
+    const pending = autoSaveTimerRef.current;
+    if (!pending && !saveInFlightRef.current) {
+      return true;
+    }
+    if (pending) {
+      clearTimeout(pending);
+      autoSaveTimerRef.current = null;
+    }
+
+    const outcome = await runSave();
+    if (!outcome.ok) {
+      console.error('[离开前保存失败]', outcome.error);
+    }
+    return outcome.ok;
+  }, [runSave]);
+
+  // cleanup 只在组件真正卸载时执行：用 ref 持有最新函数，
+  // 避免依赖变化导致 React 提前调用 cleanup、误把「待保存」当成「离开」。
+  const flushRef = useRef(flushPendingSave);
+  flushRef.current = flushPendingSave;
   useEffect(() => {
     return () => {
       if (autoSaveTimerRef.current) {
         clearTimeout(autoSaveTimerRef.current);
+        void flushRef.current();
       }
     };
   }, []);
@@ -178,6 +263,7 @@ export function useAgentSave({ agentId, onAgentUpdated, onSaveCompleted }: UseAg
     saveStateRef,
     handleSave,
     performAutoSave,
+    flushPendingSave,
     autoSaveTimerRef,
     saving,
     saved,

@@ -21,6 +21,7 @@ export {
   runWorkflowRemote,
   runWorkflowStreamRemote,
   saveWorkflowDraft,
+  saveWorkflowDraftDefinitionRemote,
   saveWorkflowDraftRemote,
   toCreateWorkflowRequest,
   toRunnableWorkflowDefinition,

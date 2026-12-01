@@ -223,9 +223,18 @@ export class WorkflowController {
       await this.workflowRunService.run(currentUser.id, workflowId, dto, send);
     } catch (error) {
       // 运行前的错误（权限/校验/版本）会抛到这里，run 内部错误已通过 run.failed 推送。
+      // 必须带 type，否则前端 parseWorkflowStreamChunk 会把它当成无类型事件丢弃，
+      // HTTP 200 + 流正常结束 → 误报「试运行成功」且状态卡在 RUNNING。
       const message = error instanceof Error ? error.message : String(error);
-      res.write(`event: error\n`);
-      res.write(`data: ${JSON.stringify({ message })}\n\n`);
+      res.write(`event: run.failed\n`);
+      res.write(
+        `data: ${JSON.stringify({
+          type: 'run.failed',
+          runId: '',
+          errorMessage: message,
+          error: message,
+        })}\n\n`,
+      );
     } finally {
       res.end();
     }

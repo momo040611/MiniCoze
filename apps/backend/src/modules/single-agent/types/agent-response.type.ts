@@ -25,6 +25,9 @@ export interface AgentResponse {
   temperature: number;
   openingMessage: string | null;
   contextLimit: number;
+  // 编排模式与配置：由前端序列化写入，后端原样存储并透传。
+  mode: string;
+  orchestration: string;
   status: AgentStatus;
   plugins?: AgentPluginBindingSummary[];
   createdAt: string;

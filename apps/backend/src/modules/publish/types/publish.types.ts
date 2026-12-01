@@ -84,6 +84,9 @@ export interface AgentPublishSnapshot {
     temperature: number;
     openingMessage: string | null;
     contextLimit: number;
+    // 编排配置随版本快照固化；旧快照没有这两个字段，读取方需做兼容回落。
+    mode?: string;
+    orchestration?: string;
   };
   workflows: Array<{
     bindingId: string;

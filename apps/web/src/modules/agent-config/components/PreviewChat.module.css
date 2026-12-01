@@ -237,6 +237,23 @@
   background: #6d28d9;
 }
 
+/* 运行中的「停止」按钮：必须保持可点击，用于取消在途运行 */
+.previewStopBtn {
+  padding: 6px 16px;
+  border: 1px solid #ff4d4f;
+  border-radius: 6px;
+  background: #fff;
+  color: #cf1322;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.previewStopBtn:hover {
+  background: #fff1f0;
+}
+
 /* ============================================
    J — 简化预览（对话流模式）
    ============================================ */

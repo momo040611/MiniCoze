@@ -398,6 +398,10 @@ model Agent {
   temperature           Float                       @default(0.7)
   openingMessage        String?                     @db.Text
   contextLimit          Int                         @default(20)
+  /// 编排模式：chat（单 agent 对话）/ single（规划器）/ multi（多智能体）。
+  mode                  String                      @default("chat")
+  /// 编排配置 JSON 字符串（planner/flow/multi/opening），由前端序列化后原样存储。
+  orchestration         String                      @default("") @db.Text
   status                AgentStatus                 @default(DRAFT)
   currentVersionId      String?                     @unique
   createdAt             DateTime                    @default(now())

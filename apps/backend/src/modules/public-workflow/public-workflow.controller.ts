@@ -51,9 +51,18 @@ export class PublicWorkflowController {
     try {
       await this.publicWorkflowService.run(authorization, dto, send, { ip, origin });
     } catch (error) {
+      // 与 workflow.controller.ts 的 run/stream 保持一致：错误事件必须带 type，
+      // 否则调用方无法区分「流正常结束」与「运行前就失败」。
       const message = error instanceof Error ? error.message : String(error);
-      res.write(`event: error\n`);
-      res.write(`data: ${JSON.stringify({ message })}\n\n`);
+      res.write(`event: run.failed\n`);
+      res.write(
+        `data: ${JSON.stringify({
+          type: 'run.failed',
+          runId: '',
+          errorMessage: message,
+          error: message,
+        })}\n\n`,
+      );
     } finally {
       res.end();
     }

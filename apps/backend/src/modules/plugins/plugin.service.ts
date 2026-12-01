@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { PluginStatus, Prisma } from '@prisma/client';
 import { ErrorCode } from '../../common/constants/error-code';
 import { BusinessException } from '../../common/exceptions/business.exception';
 import {
@@ -70,6 +70,10 @@ export class PluginService {
         description: dto.description,
         iconUrl: dto.iconUrl,
         type: dto.type ?? 'BUILTIN',
+        // 新建插件直接可用：schema 的 status 默认值是 DRAFT，而绑定服务
+        // 要求 ACTIVE + invocationEnabled，否则用户创建后立刻绑定必被 400 拒绝，
+        // 且前端会静默吞掉错误，表现为「配置了插件却调用不了」。
+        status: PluginStatus.ACTIVE,
         version: dto.version ?? 'v1.0.0',
         isBuiltin: dto.isBuiltin ?? false,
         maskStrategy: (dto.maskStrategy ?? undefined) as

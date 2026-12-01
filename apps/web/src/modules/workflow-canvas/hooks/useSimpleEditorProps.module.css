@@ -12,6 +12,45 @@
     position: relative;
 }
 
+.annotationShell {
+    position: relative;
+}
+
+/* 节点删除入口：不依赖画布快捷键（快捷键要求焦点精确落在 playground 根节点，
+   自定义节点渲染 + 配置抽屉会把焦点抢走，导致 Delete/Backspace 失效）。 */
+.nodeDeleteButton {
+    position: absolute;
+    top: -10px;
+    right: -10px;
+    z-index: 3;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid rgba(28, 31, 35, 0.08);
+    border-radius: 50%;
+    background: #ffffff;
+    color: #646a73;
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(31, 35, 41, 0.14);
+    transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.nodeShell:hover > .nodeDeleteButton,
+.annotationShell:hover > .nodeDeleteButton,
+.nodeDeleteButton:focus-visible {
+    display: inline-flex;
+}
+
+.nodeDeleteButton:hover {
+    color: #ff4d4f;
+    border-color: #ff4d4f;
+}
+
 .annotationWorkflowNode {
     position: relative;
     width: auto;

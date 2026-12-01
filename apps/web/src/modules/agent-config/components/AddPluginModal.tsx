@@ -69,12 +69,25 @@ export function AddPluginModal({ visible, onClose, onSelect, selectedIds: preSel
     } else if (sourceType === 'thirdparty') {
       list = list.filter((p) => !p.isBuiltin);
     }
+    // 侧栏分类也要真正生效：
+    // - library：只列可绑定插件（ACTIVE + invocationEnabled），未启用项选了会被后端拒绝
+    // - selected：只列本次已勾选的插件，方便取消/核对
+    if (category === 'library') {
+      list = list.filter((p) => p.enabled);
+    } else if (category === 'selected') {
+      list = list.filter((p) => selectedIds.has(p.id));
+    }
     return list;
-  }, [plugins, search, sourceType]);
+  }, [plugins, search, sourceType, category, selectedIds]);
 
   const sorted = useMemo(() => {
     const list = [...filtered];
-    if (sortBy === 'name') {
+    if (sortBy === 'popular') {
+      // 后端暂无调用量指标，用「可用工具数」作为热度近似，名称做稳定兜底。
+      list.sort(
+        (a, b) => b.toolCount - a.toolCount || a.name.localeCompare(b.name),
+      );
+    } else if (sortBy === 'name') {
       list.sort((a, b) => a.name.localeCompare(b.name));
     } else if (sortBy === 'newest') {
       list.sort(
@@ -103,7 +116,8 @@ export function AddPluginModal({ visible, onClose, onSelect, selectedIds: preSel
     onClose();
   };
 
-  const categoryCount = plugins.length;
+  // 「资源库工具」旁边显示真正可绑定的数量，而不是全部插件数。
+  const categoryCount = plugins.filter((p) => p.enabled).length;
 
   if (!visible) return null;
 
@@ -193,9 +207,10 @@ export function AddPluginModal({ visible, onClose, onSelect, selectedIds: preSel
                 <span className={styles.menuCount}>{categoryCount}</span>
               </div>
 
+              {/* 原「收藏」无后端数据源，改成「已选」：只列本次勾选的插件，可真实过滤 */}
               <div
-                className={`${styles.menuItem} ${category === 'favorite' ? styles.menuItemActive : ''}`}
-                onClick={() => setCategory('favorite')}
+                className={`${styles.menuItem} ${category === 'selected' ? styles.menuItemActive : ''}`}
+                onClick={() => setCategory('selected')}
               >
                 <span className={styles.menuIcon}>
                   <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -207,7 +222,8 @@ export function AddPluginModal({ visible, onClose, onSelect, selectedIds: preSel
                     />
                   </svg>
                 </span>
-                <span>收藏</span>
+                <span>已选</span>
+                <span className={styles.menuCount}>{selectedIds.size}</span>
               </div>
             </div>
 
@@ -252,7 +268,7 @@ export function AddPluginModal({ visible, onClose, onSelect, selectedIds: preSel
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
               >
-                <option value="popular">排序 最受欢迎</option>
+                <option value="popular">排序 工具数最多</option>
                 <option value="newest">最新发布</option>
                 <option value="name">名称排序</option>
               </select>
@@ -389,22 +405,13 @@ export function AddPluginModal({ visible, onClose, onSelect, selectedIds: preSel
                       </div>
 
                       <div className={styles.pluginCardRight}>
-                        <div className={styles.statItem}>
-                          <span className={styles.statValue}>—</span>
-                          <span className={styles.statLabel}>调用量</span>
-                        </div>
-                        <div className={styles.statItem}>
-                          <span className={styles.statValue}>—</span>
-                          <span className={styles.statLabel}>资源占用</span>
-                        </div>
-                        <div className={styles.statItem}>
-                          <span className={styles.statValue}>—</span>
-                          <span className={styles.statLabel}>耗时</span>
-                        </div>
-                        <div className={styles.statItem}>
-                          <span className={styles.statValue}>—</span>
-                          <span className={styles.statLabel}>可用率</span>
-                        </div>
+                        {/* 调用量/资源占用/耗时/可用率后端暂无数据，去掉四栏占位 '—'，
+                            改展示真实的「是否可绑定」状态，避免误导用户选中不可用的插件。 */}
+                        <span
+                          className={`${styles.tag} ${plugin.enabled ? styles.tagOfficial : styles.tagThirdParty}`}
+                        >
+                          {plugin.enabled ? '可绑定' : '未启用'}
+                        </span>
                         <span className={styles.arrowBtn}>
                           <svg
                             width="16"
@@ -465,7 +472,8 @@ export function AddPluginModal({ visible, onClose, onSelect, selectedIds: preSel
           </button>
           <button
             className={styles.confirmBtn}
-            disabled={selectedIds.size === 0}
+            // 已有选中项时允许「全取消」提交空列表，否则无法用本弹窗清空已选插件。
+            disabled={selectedIds.size === 0 && (preSelectedIds?.length ?? 0) === 0}
             onClick={handleConfirm}
           >
             确定

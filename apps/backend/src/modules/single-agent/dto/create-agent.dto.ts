@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
@@ -66,4 +67,21 @@ export class CreateAgentDto {
   @Min(0)
   @Max(100)
   contextLimit?: number;
+
+  @ApiPropertyOptional({
+    example: 'chat',
+    enum: ['chat', 'single', 'multi'],
+    description: '编排模式：chat / single / multi',
+  })
+  @IsOptional()
+  @IsIn(['chat', 'single', 'multi'])
+  mode?: string;
+
+  @ApiPropertyOptional({
+    description: '编排配置（前端序列化的 JSON 字符串，后端只做透传存储）',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200000)
+  orchestration?: string;
 }

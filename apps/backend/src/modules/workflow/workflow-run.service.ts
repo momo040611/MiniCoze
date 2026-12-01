@@ -62,12 +62,13 @@ export class WorkflowRunService {
     );
 
     // Step 2) 确定运行版本：
+    // - dto.useDraft=true（画布试运行）-> 直接跑刚保存的草稿定义，避免发布过一次后
+    //   改完画布仍执行旧发布版本（P1-1）。
     // - 传了 dto.version -> 运行指定版本
-    // - 没传 dto.version -> 优先当前发布版本，兜底草稿定义
-    const workflowVersion = await this.resolveRunVersion(
-      workflowId,
-      dto.version,
-    );
+    // - 都没传 -> 优先当前发布版本，兜底草稿定义
+    const workflowVersion = dto.useDraft
+      ? null
+      : await this.resolveRunVersion(workflowId, dto.version);
 
     return this.executeRun({
       userId,
@@ -86,6 +87,8 @@ export class WorkflowRunService {
     agentId?: string;
     conversationId?: string;
     messageId?: string;
+    // Agent 聊天调用时用 conversationId 作为会话键，让 session 变量可读写。
+    sessionId?: string;
     onEvent?: (event: WorkflowStreamEvent) => void;
   }): Promise<WorkflowRunResponse> {
     const workflowVersion = await this.prisma.workflowVersion.findUnique({
@@ -128,6 +131,7 @@ export class WorkflowRunService {
       agentId: input.agentId,
       conversationId: input.conversationId,
       messageId: input.messageId,
+      sessionId: input.sessionId,
       onEvent: input.onEvent,
     });
   }

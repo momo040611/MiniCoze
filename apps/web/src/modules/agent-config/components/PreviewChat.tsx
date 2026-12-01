@@ -84,6 +84,7 @@ export function PreviewChat({
     sending,
     knowledgeEvent,
     sendMessage,
+    stop,
     loadConversation,
     startNewConversation,
     deleteCurrentConversation,
@@ -329,11 +330,18 @@ export function PreviewChat({
           disabled={sending}
         />
         <button
-          className={styles.previewSendBtn}
-          onClick={() => void doSend(inputValue)}
-          disabled={sending || uploading || attachmentFailed}
+          className={sending ? styles.previewStopBtn : styles.previewSendBtn}
+          onClick={() => {
+            if (sending) {
+              // useAgentChat.stop() 会先通知后端取消运行，再 abort SSE。
+              stop();
+              return;
+            }
+            void doSend(inputValue);
+          }}
+          disabled={!sending && (uploading || attachmentFailed)}
         >
-          {sending ? '等待...' : uploading ? '上传中' : '发送'}
+          {sending ? '停止' : uploading ? '上传中' : '发送'}
         </button>
       </div>
 

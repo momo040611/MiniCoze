@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from 'react'
+import { DeleteOutlined } from '@ant-design/icons'
 import {
     WorkflowNodeRenderer,
     useNodeRender,
@@ -63,7 +64,7 @@ function ErrorAwareNodeRenderer({
     node: WorkflowNodeEntity
     onSelectNode?: (node: WorkflowNodeEntity) => void
 }) {
-    const { form } = useNodeRender()
+    const { form, deleteNode } = useNodeRender()
     const errorsByNodeId = useSyncExternalStore(
         subscribeValidationErrors,
         getValidationErrorSnapshot,
@@ -75,14 +76,46 @@ function ErrorAwareNodeRenderer({
     const hasError = Boolean(nodeErrors?.length)
     const isAnnotation = String(node.flowNodeType ?? '') === 'annotation'
 
+    // 与 nodeRegistries 的 deleteDisable 保持一致：开始/结束节点不可删除。
+    // 官方 useNodeRender().deleteNode 内部就是 node.dispose()，与 DELETE_NODES 快捷键等价，
+    // 但不依赖「焦点必须落在 playground 根节点」这个被自定义渲染层破坏的条件。
+    const nodeMeta = (
+        node as unknown as { getNodeMeta?: () => { deleteDisable?: boolean } }
+    ).getNodeMeta?.()
+    const nodeType = String(node.flowNodeType ?? '')
+    const canDelete =
+        !nodeMeta?.deleteDisable && nodeType !== 'start' && nodeType !== 'end'
+
+    const handleDelete = (event: ReactMouseEvent<HTMLButtonElement>) => {
+        event.stopPropagation()
+        event.preventDefault()
+        deleteNode()
+    }
+
+    const deleteButton = canDelete ? (
+        <button
+            type="button"
+            className={styles.nodeDeleteButton}
+            title="删除节点"
+            aria-label="删除节点"
+            onClick={handleDelete}
+            onMouseDown={(event) => event.stopPropagation()}
+        >
+            <DeleteOutlined />
+        </button>
+    ) : null
+
     if (isAnnotation) {
         return (
-            <WorkflowNodeRenderer
-                node={node}
-                className={styles.annotationWorkflowNode}
-            >
-                {form?.render()}
-            </WorkflowNodeRenderer>
+            <div className={styles.annotationShell}>
+                <WorkflowNodeRenderer
+                    node={node}
+                    className={styles.annotationWorkflowNode}
+                >
+                    {form?.render()}
+                </WorkflowNodeRenderer>
+                {deleteButton}
+            </div>
         )
     }
 
@@ -105,6 +138,7 @@ function ErrorAwareNodeRenderer({
                 )}
                 {form?.render()}
             </WorkflowNodeRenderer>
+            {deleteButton}
         </div>
     )
 }

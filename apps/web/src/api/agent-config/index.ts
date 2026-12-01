@@ -11,6 +11,7 @@ interface BackendAgent {
   model: string;
   temperature: number;
   openingMessage: string | null;
+  mode?: string | null;
   orchestration: string | null;
   contextLimit: number;
   status: string;
@@ -43,33 +44,48 @@ export interface AgentConfig {
   workspaceId: string;
 }
 
-const EXTRA_STORAGE_KEY = 'miniCoze_agent_extras';
+/**
+ * 旧版本把 mode/orchestration 存在 localStorage，换设备/清缓存即丢失。
+ * 现在两者已落库到 Agent 表，这里只保留「一次性读取」用于升级兜底：
+ * 后端字段为空时回落到旧值，用户首次保存会把配置写回后端并清理残留。
+ */
+const LEGACY_EXTRAS_KEY = 'miniCoze_agent_extras';
 
-interface AgentExtras {
+interface LegacyAgentExtras {
   mode: 'chat' | 'single' | 'multi';
   orchestration: string;
 }
 
-function loadExtras(): Record<string, AgentExtras> {
+function loadLegacyExtras(): Record<string, LegacyAgentExtras> {
   try {
-    const raw = localStorage.getItem(EXTRA_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
+    const raw = localStorage.getItem(LEGACY_EXTRAS_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, LegacyAgentExtras>) : {};
   } catch {
     return {};
   }
 }
 
-function saveExtras(extras: Record<string, AgentExtras>) {
+function clearLegacyExtra(agentId: string): void {
   try {
-    localStorage.setItem(EXTRA_STORAGE_KEY, JSON.stringify(extras));
-  } catch {}
+    const extras = loadLegacyExtras();
+    if (!(agentId in extras)) return;
+    delete extras[agentId];
+    localStorage.setItem(LEGACY_EXTRAS_KEY, JSON.stringify(extras));
+  } catch {
+    // localStorage 不可用时忽略；后端数据已是权威来源。
+  }
 }
 
-function getDefaultExtras(): AgentExtras {
-  return { mode: 'chat', orchestration: '' };
+function normalizeMode(value: unknown): AgentConfig['mode'] | undefined {
+  return value === 'chat' || value === 'single' || value === 'multi'
+    ? value
+    : undefined;
 }
 
-function mergeBackendOpening(orchestration: string, openingMessage: string | null): string {
+function mergeBackendOpening(
+  orchestration: string,
+  openingMessage: string | null,
+): string {
   if (!openingMessage) return orchestration;
 
   try {
@@ -97,14 +113,14 @@ function mergeBackendOpening(orchestration: string, openingMessage: string | nul
 }
 
 function toAgentConfig(backend: BackendAgent): AgentConfig {
-  const extras = loadExtras()[backend.id] ?? getDefaultExtras();
+  const legacy = loadLegacyExtras()[backend.id];
 
-  const backendOrchestration = backend.orchestration;
-  const localOrchestration = extras.orchestration;
-  const orchestration = backendOrchestration || mergeBackendOpening(
-    localOrchestration,
-    backend.openingMessage,
-  );
+  // 后端已落库时直接采用；否则回落到旧 localStorage 配置（升级兼容）。
+  const orchestration =
+    backend.orchestration ||
+    mergeBackendOpening(legacy?.orchestration ?? '', backend.openingMessage);
+  const mode =
+    normalizeMode(backend.mode) ?? normalizeMode(legacy?.mode) ?? 'chat';
 
   return {
     id: backend.id,
@@ -112,7 +128,7 @@ function toAgentConfig(backend: BackendAgent): AgentConfig {
     avatar: backend.avatarUrl ?? '',
     description: backend.description ?? '',
     persona: backend.systemPrompt ?? '',
-    mode: extras.mode,
+    mode,
     orchestration,
     createdAt: backend.createdAt,
     model: backend.model,
@@ -142,18 +158,11 @@ export async function createAgent(params: {
     model: params.model ?? DEFAULT_AGENT_MODEL,
     temperature: 0.7,
     contextLimit: 20,
-  });
-
-  const backend = res.data;
-
-  const extras = loadExtras();
-  extras[backend.id] = {
     mode: params.mode ?? 'chat',
     orchestration: '',
-  };
-  saveExtras(extras);
+  });
 
-  return toAgentConfig(backend);
+  return toAgentConfig(res.data);
 }
 
 export async function getAgentList(params?: {
@@ -185,7 +194,12 @@ export async function getAgentDetail(id: string): Promise<AgentConfig | null> {
     const res = await http.get<ApiEnvelope<BackendAgent>>(`agents/${id}`);
     return toAgentConfig(res.data);
   } catch (err: unknown) {
-    if (err && typeof err === 'object' && 'status' in err && (err as { status: number }).status === 404) {
+    if (
+      err &&
+      typeof err === 'object' &&
+      'status' in err &&
+      (err as { status: number }).status === 404
+    ) {
       return null;
     }
     throw err;
@@ -194,14 +208,26 @@ export async function getAgentDetail(id: string): Promise<AgentConfig | null> {
 
 export async function deleteAgent(id: string): Promise<void> {
   await http.delete(`agents/${id}`);
-  const extras = loadExtras();
-  delete extras[id];
-  saveExtras(extras);
+  clearLegacyExtra(id);
 }
 
 export async function updateAgent(
   id: string,
-  patch: Partial<Pick<AgentConfig, 'name' | 'avatar' | 'description' | 'mode' | 'persona' | 'orchestration' | 'model' | 'temperature' | 'openingMessage' | 'contextLimit'>>,
+  patch: Partial<
+    Pick<
+      AgentConfig,
+      | 'name'
+      | 'avatar'
+      | 'description'
+      | 'mode'
+      | 'persona'
+      | 'orchestration'
+      | 'model'
+      | 'temperature'
+      | 'openingMessage'
+      | 'contextLimit'
+    >
+  >,
 ): Promise<AgentConfig | null> {
   const backendPatch: Record<string, unknown> = {};
   if (patch.name !== undefined) backendPatch.name = patch.name;
@@ -212,17 +238,15 @@ export async function updateAgent(
   if (patch.temperature !== undefined) backendPatch.temperature = patch.temperature;
   if (patch.openingMessage !== undefined) backendPatch.openingMessage = patch.openingMessage;
   if (patch.contextLimit !== undefined) backendPatch.contextLimit = patch.contextLimit;
+  // 编排模式与配置直接落库，不再写入 localStorage。
+  if (patch.mode !== undefined) backendPatch.mode = patch.mode;
+  if (patch.orchestration !== undefined) backendPatch.orchestration = patch.orchestration;
 
   const res = await http.patch<ApiEnvelope<BackendAgent>>(`agents/${id}`, backendPatch);
 
+  // 配置已写入后端，清理旧版本 localStorage 残留，避免旧值再次回落覆盖。
   if (patch.mode !== undefined || patch.orchestration !== undefined) {
-    const extras = loadExtras();
-    const current = extras[id] ?? getDefaultExtras();
-    extras[id] = {
-      mode: patch.mode ?? current.mode,
-      orchestration: patch.orchestration ?? current.orchestration,
-    };
-    saveExtras(extras);
+    clearLegacyExtra(id);
   }
 
   return toAgentConfig(res.data);

@@ -39,6 +39,174 @@ function toStringSet(values: string[]): Set<string> {
   return result;
 }
 
+// 画布节点类型 → 运行时执行器注册类型。
+// 画布自动保存的 draftDefinition / 已发布的历史版本存的都是画布原始形态，
+// 若不在解析阶段统一改名，执行器会抛「暂不支持的节点类型: condition/input/output」。
+const CANVAS_TYPE_MAP: Record<string, string> = {
+  condition: 'selector',
+  input: 'start',
+  output: 'end',
+};
+
+function mapNodeType(type: string): string {
+  return CANVAS_TYPE_MAP[type] ?? type;
+}
+
+function parseJsonObject(value: unknown): Record<string, unknown> | null {
+  if (isRecord(value)) {
+    return value;
+  }
+  if (typeof value !== 'string' || !value.trim()) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    // 非法 JSON 在前端校验阶段已拦截，这里保守跳过，避免整图解析失败。
+    return null;
+  }
+}
+
+function toSelectorOperator(operator: unknown): string {
+  switch (operator) {
+    case 'equals':
+      return 'equals';
+    case 'notEquals':
+      return 'notEquals';
+    case 'contains':
+      return 'contains';
+    case 'greaterThan':
+      return 'gt';
+    case 'lessThan':
+      return 'lt';
+    case 'expression':
+      return 'notEmpty';
+    default:
+      return 'equals';
+  }
+}
+
+/**
+ * 把画布形态的 data.config 提升为执行器读取的 data.inputs 对象。
+ * 与前端 toRunnableWorkflowDefinition 的转换保持一致：
+ * 只要 data.inputs 已是对象形（可运行定义），就原样保留，保证幂等。
+ */
+function buildRuntimeInputs(
+  nodeType: string,
+  config: Record<string, unknown>,
+): Record<string, unknown> {
+  switch (nodeType) {
+    case 'llm': {
+      const prompt =
+        typeof config.prompt === 'string' &&
+        config.prompt.trim() &&
+        config.prompt.trim() !== '请根据输入生成回答。'
+          ? config.prompt
+          : '请回答用户问题：{{input.query}}';
+      return {
+        systemPrompt: config.systemPrompt,
+        model: config.model,
+        prompt,
+        temperature: config.temperature,
+        maxTokens: config.maxTokens,
+      };
+    }
+    case 'selector': {
+      const leftValue =
+        typeof config.leftValue === 'string' && config.leftValue.trim()
+          ? config.leftValue.trim()
+          : '{{input.query}}';
+      const rawCompare = config.compareValue;
+      let right: unknown = rawCompare ?? '';
+      if (typeof rawCompare === 'string') {
+        const trimmed = rawCompare.trim();
+        if (/^\{\{[\s\S]*\}\}$/.test(trimmed)) {
+          right = trimmed;
+        } else if (trimmed !== '' && !Number.isNaN(Number(trimmed))) {
+          right = Number(trimmed);
+        } else {
+          right = rawCompare;
+        }
+      }
+      return {
+        branches: [
+          {
+            port: 'true',
+            logic: 'and',
+            conditions: [
+              {
+                left: leftValue,
+                op: toSelectorOperator(config.operator),
+                right,
+              },
+            ],
+          },
+        ],
+        defaultPort: 'false',
+      };
+    }
+    case 'plugin':
+      return {
+        pluginId: config.pluginId ?? '',
+        toolId: config.toolId ?? '',
+        args:
+          parseJsonObject(config.argsJson) ??
+          parseJsonObject(config.args) ??
+          {},
+      };
+    case 'knowledge':
+      return {
+        knowledgeBaseIds: Array.isArray(config.knowledgeBaseIds)
+          ? config.knowledgeBaseIds
+          : [],
+        query: config.query ?? '',
+        topK: config.topK ?? 5,
+      };
+    case 'code':
+      return {
+        code: config.code ?? '',
+        params:
+          parseJsonObject(config.paramsJson) ??
+          parseJsonObject(config.params) ??
+          {},
+      };
+    case 'http':
+      return {
+        url: config.url ?? '',
+        method: config.method ?? 'GET',
+        headers:
+          parseJsonObject(config.headersJson) ??
+          parseJsonObject(config.headers) ??
+          {},
+        body: config.body ?? '',
+        timeout: config.timeout ?? 30000,
+      };
+    case 'variable':
+      return {
+        operation: config.operation === 'get' ? 'get' : 'set',
+        scope: config.scope === 'global' ? 'global' : 'session',
+        name: config.name ?? '',
+        value: config.value ?? '',
+      };
+    case 'end': {
+      const outputs = parseJsonObject(config.outputFieldsJson);
+      if (outputs) {
+        return { outputs };
+      }
+      if (
+        typeof config.resultExpression === 'string' &&
+        config.resultExpression.trim()
+      ) {
+        return { result: config.resultExpression.trim() };
+      }
+      return {};
+    }
+    default:
+      return {};
+  }
+}
+
 export function parseWorkflowDefinition(
   input: unknown,
 ): WorkflowDefinition | null {
@@ -52,9 +220,31 @@ export function parseWorkflowDefinition(
     return null;
   }
 
+  // 画布里的 condition 没有显式端口，selector 执行器依赖 sourcePort 路由分支。
+  // 前两条出边依次标记 true / false；已有端口（可运行定义）保持不变，保证幂等。
+  const branchNodeIds = new Set(
+    nodesRaw
+      .filter(
+        (raw): raw is Record<string, unknown> =>
+          isRecord(raw) &&
+          (raw.type === 'condition' || raw.type === 'selector'),
+      )
+      .map((raw) => String(raw.id ?? '')),
+  );
+  const portCursor = new Map<string, number>();
+  const edges: WorkflowEdge[] = edgesRaw.map((raw) => {
+    const edge = normalizeEdge(raw);
+    if (!branchNodeIds.has(edge.source) || edge.sourcePort) {
+      return edge;
+    }
+    const index = portCursor.get(edge.source) ?? 0;
+    portCursor.set(edge.source, index + 1);
+    return { ...edge, sourcePort: index === 0 ? 'true' : 'false' };
+  });
+
   return {
     nodes: nodesRaw.map(normalizeNode),
-    edges: edgesRaw.map(normalizeEdge),
+    edges,
   };
 }
 
@@ -66,10 +256,13 @@ function normalizeNode(raw: unknown): WorkflowNode {
     };
   }
 
+  const nodeType = mapNodeType(
+    typeof raw.type === 'string' ? raw.type : '',
+  );
   const node: WorkflowNode = {
     id: typeof raw.id === 'string' ? raw.id : '',
-    type: typeof raw.type === 'string' ? raw.type : '',
-    data: normalizeNodeData(raw.data),
+    type: nodeType,
+    data: normalizeNodeData(raw.data, nodeType),
   };
 
   // 容器节点（loop/batch 等）保留其内部子图，供 runner 递归执行。
@@ -83,30 +276,35 @@ function normalizeNode(raw: unknown): WorkflowNode {
   return node;
 }
 
-function normalizeNodeData(raw: unknown): Record<string, unknown> | undefined {
+function normalizeNodeData(
+  raw: unknown,
+  nodeType: string,
+): Record<string, unknown> | undefined {
   if (!isRecord(raw)) {
     return undefined;
   }
 
   const normalized: Record<string, unknown> = { ...raw };
-  const inputs = isRecord(raw.inputs) ? raw.inputs : undefined;
+  // 可运行定义：data.inputs 已是对象形（prompt / branches / pluginId …），原样保留。
+  // 画布定义：data.inputs 是描述符数组，运行参数都在 data.config，这里做提升。
+  const existingInputs = isRecord(raw.inputs) ? raw.inputs : undefined;
+  const config = isRecord(raw.config) ? raw.config : {};
+  const inputs = existingInputs ?? buildRuntimeInputs(nodeType, config);
+  normalized.inputs = inputs;
 
   // 兼容 Coze Canvas 数据：
   // data.inputs 里通常承载节点运行参数，这里做一层字段提升，
   // 让当前基础执行器无需感知两种不同协议。
-  if (inputs) {
-    normalized.inputs = inputs;
-    const maybeLiftKeys = [
-      'prompt',
-      'systemPrompt',
-      'model',
-      'temperature',
-      'maxTokens',
-    ];
-    for (const key of maybeLiftKeys) {
-      if (normalized[key] === undefined && inputs[key] !== undefined) {
-        normalized[key] = inputs[key];
-      }
+  const maybeLiftKeys = [
+    'prompt',
+    'systemPrompt',
+    'model',
+    'temperature',
+    'maxTokens',
+  ];
+  for (const key of maybeLiftKeys) {
+    if (normalized[key] === undefined && inputs[key] !== undefined) {
+      normalized[key] = inputs[key];
     }
   }
 

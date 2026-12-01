@@ -40,6 +40,8 @@ export interface UpdateWorkflowRequest {
 export interface RunWorkflowRequest {
   input?: Record<string, unknown>;
   version?: number;
+  // 画布试运行：让后端执行刚保存的草稿，而不是已发布的旧版本。
+  useDraft?: boolean;
 }
 
 export type WorkflowRunStatus = 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'CANCELED';
@@ -808,6 +810,29 @@ export async function saveWorkflowDraftRemote(
   return fromWorkflowResponse(res.data);
 }
 
+/**
+ * 原样保存工作流定义，不做画布归一化。
+ *
+ * 试运行链路专用：RunTestPanel 会先用 toRunnableWorkflowDefinition 把画布
+ * 转成「data.inputs 为对象」的可运行定义（prompt / branches / pluginId / url …
+ * 都挂在 inputs 上）。若再走 saveWorkflowDraftRemote 的
+ * normalizeWorkflowCanvasData，对象形 inputs 会被替换成描述符数组、参数被
+ * 塞回 data.config，后端执行器只读 data.inputs 对象，导致所有节点参数丢失。
+ *
+ * 自动保存 / 恢复草稿仍使用 saveWorkflowDraftRemote（画布形态），两者互不干扰。
+ */
+export async function saveWorkflowDraftDefinitionRemote(
+  id: string,
+  definition: WorkflowDefinition,
+): Promise<Workflow> {
+  const res = await http.put<
+    ApiEnvelope<WorkflowResponseLike>,
+    { definition: WorkflowDefinition }
+  >(`workflows/${id}/draft`, { definition });
+
+  return fromWorkflowResponse(res.data);
+}
+
 export async function runWorkflowRemote(
   workflowId: string,
   params: RunWorkflowRequest,
@@ -834,7 +859,24 @@ function parseWorkflowStreamChunk(chunk: string): WorkflowStreamEvent | null {
     return null;
   }
 
-  return JSON.parse(dataLines.join('\n')) as WorkflowStreamEvent;
+  const parsed = JSON.parse(dataLines.join('\n')) as Record<string, unknown>;
+
+  if (typeof parsed.type === 'string') {
+    return parsed as unknown as WorkflowStreamEvent;
+  }
+
+  // 兜底：后端「运行前错误」曾以 event: error + data: {"message": ...} 推送，
+  // 不带 type。旧实现会直接丢弃这类事件，导致流正常结束后误报「试运行成功」。
+  if (typeof parsed.message === 'string') {
+    const failedEvent: WorkflowStreamEvent = {
+      type: 'run.failed',
+      runId: '',
+      errorMessage: parsed.message,
+    };
+    return failedEvent;
+  }
+
+  return null;
 }
 
 export async function runWorkflowStreamRemote(

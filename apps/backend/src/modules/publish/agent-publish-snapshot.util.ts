@@ -23,7 +23,11 @@ export function parseAgentPublishSnapshot(
       agent.workspaceModelId !== null &&
       typeof agent.workspaceModelId !== 'string') ||
     typeof agent.temperature !== 'number' ||
-    typeof agent.contextLimit !== 'number'
+    typeof agent.contextLimit !== 'number' ||
+    // 旧快照没有 mode/orchestration；存在时必须为字符串，避免脏快照进入运行时。
+    (agent.mode !== undefined && typeof agent.mode !== 'string') ||
+    (agent.orchestration !== undefined &&
+      typeof agent.orchestration !== 'string')
   ) {
     return null;
   }

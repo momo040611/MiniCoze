@@ -42,6 +42,10 @@ export class PluginRegistryService {
         plugin: {
           workspaceId: input.workspaceId,
           status: 'ACTIVE',
+          // 与 plugin-resolver.service.ts 的 resolve 条件保持一致：
+          // invocationEnabled=false 时不能再把工具暴露给 LLM，否则模型
+          // 看得到工具名，一调用必然报「插件工具不存在或未绑定」。
+          invocationEnabled: true,
         },
       },
       include: {

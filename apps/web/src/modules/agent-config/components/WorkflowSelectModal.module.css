@@ -187,6 +187,15 @@
   background: #f3f4f6;
 }
 
+.importBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.importBtn:disabled:hover {
+  background: #fff;
+}
+
 .importBtnIcon {
   font-size: 14px;
 }
@@ -446,6 +455,17 @@
   background: #e6f4ff;
   border-color: #1677ff;
   color: #1677ff;
+}
+
+.wfAddBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.wfAddBtn:disabled:hover {
+  background: #fff;
+  border-color: #d1d5db;
+  color: #4b5563;
 }
 
 .wfRemoveBtn {
