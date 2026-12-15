@@ -24,7 +24,11 @@ interface OpenAiCompatibleCompletionResponse {
   }>;
   error?: {
     message?: string;
+    code?: string | number;
   };
+  // 部分国内服务商（如硅基流动）把错误放在顶层 message / code，而非 error 对象。
+  message?: string;
+  code?: string | number;
 }
 
 interface ImageSourceArgs {
