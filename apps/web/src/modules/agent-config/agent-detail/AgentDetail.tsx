@@ -1,8 +1,15 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { message } from 'antd';
 import styles from './agent-detail.module.css';
 import type { AgentMode, AgentDetailData } from './types';
-import { MODEL_OPTIONS } from '../../../api/agent-config/model-options';
+import {
+  getAgentModelOptions,
+  MANAGE_MODELS_VALUE,
+  SYSTEM_DEFAULT_MODEL_OPTION,
+  SYSTEM_DEFAULT_MODEL_VALUE,
+  type ModelOption,
+} from '../../../api/agent-config/model-options';
 import { useOrchestrationConfig } from './hooks/useOrchestrationConfig';
 import { useAgentSave } from './hooks/useAgentSave';
 import { nextContentKey } from './constants';
@@ -22,9 +29,18 @@ interface Props {
 }
 
 export function AgentDetail({ agent, onBack, onAgentUpdated }: Props) {
+  const navigate = useNavigate();
+
   const [mode, setMode] = useState<AgentMode>(agent.mode);
   const [persona, setPersona] = useState(agent.persona);
-  const [model, setModel] = useState(agent.model);
+  // model 现在承载「模型下拉的选中值」：workspaceModelId 或系统默认哨兵值。
+  // legacy 的 agent.model 字符串不再作为下拉值，也不再由保存流程覆写。
+  const [model, setModel] = useState(
+    agent.workspaceModelId ?? SYSTEM_DEFAULT_MODEL_VALUE,
+  );
+  const [modelOptions, setModelOptions] = useState<ModelOption[]>([
+    SYSTEM_DEFAULT_MODEL_OPTION,
+  ]);
   const [temperature, setTemperature] = useState(agent.temperature);
   const [contextLimit, setContextLimit] = useState(agent.contextLimit);
   const [contentKey, setContentKey] = useState(0);
@@ -33,14 +49,23 @@ export function AgentDetail({ agent, onBack, onAgentUpdated }: Props) {
   const [status, setStatus] = useState(agent.status);
   const [publishing, setPublishing] = useState(false);
 
+  // 每次进入配置页都重新拉取，保证在设置页新增/启用的模型能立刻出现在下拉里。
+  useEffect(() => {
+    let alive = true;
+    void getAgentModelOptions(agent.workspaceModelId ?? undefined).then((options) => {
+      if (alive) setModelOptions(options);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [agent.workspaceModelId]);
+
   const {
     orchestration,
-    parsedConfig,
     plannerConfig,
     flowConfig,
     multiConfig,
     openingConfig,
-    updateOrchestration,
     handlePlannerConfigChange,
     handleFlowConfigChange,
     handleMultiConfigChange,
@@ -49,7 +74,6 @@ export function AgentDetail({ agent, onBack, onAgentUpdated }: Props) {
     initialOrchestration: agent.orchestration,
     agentId: agent.id,
     agentOpeningMessage: agent.openingMessage,
-    setModel,
     setDirty,
   });
 
@@ -82,13 +106,13 @@ export function AgentDetail({ agent, onBack, onAgentUpdated }: Props) {
       prevAgentIdRef.current = agent.id;
       setMode(agent.mode);
       setPersona(agent.persona);
-      setModel(agent.model);
+      setModel(agent.workspaceModelId ?? SYSTEM_DEFAULT_MODEL_VALUE);
       setTemperature(agent.temperature);
       setContextLimit(agent.contextLimit);
       setStatus(agent.status);
       setDirty(false);
     }
-  }, [agent.id, agent.mode, agent.persona, agent.model, agent.temperature, agent.contextLimit, agent.status]);
+  }, [agent.id, agent.mode, agent.persona, agent.workspaceModelId, agent.temperature, agent.contextLimit, agent.status]);
 
   const handleModeChange = useCallback(
     (newMode: AgentMode) => {
@@ -190,13 +214,15 @@ export function AgentDetail({ agent, onBack, onAgentUpdated }: Props) {
 
   const handleModelChange = useCallback(
     (newModel: string) => {
+      // 「管理模型…」是跳到设置页的快捷入口，不作为可选模型写入保存状态。
+      if (newModel === MANAGE_MODELS_VALUE) {
+        void flushPendingSave().finally(() => navigate('/settings'));
+        return;
+      }
       setModel(newModel);
       setDirty(true);
-      if (parsedConfig.planner) {
-        updateOrchestration({ planner: { ...parsedConfig.planner, selectedModel: newModel } });
-      }
     },
-    [parsedConfig, updateOrchestration],
+    [navigate, flushPendingSave],
   );
 
   const handleTemperatureChange = useCallback((value: number) => {
@@ -248,7 +274,7 @@ export function AgentDetail({ agent, onBack, onAgentUpdated }: Props) {
           agent={agent}
           persona={persona}
           model={model}
-          modelOptions={MODEL_OPTIONS}
+          modelOptions={modelOptions}
           temperature={temperature}
           contextLimit={contextLimit}
           plannerConfig={plannerConfig}

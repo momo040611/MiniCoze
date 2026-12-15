@@ -141,7 +141,6 @@ export function SingleAgentPlanner({
                       className={`${plannerStyles.modelOption} ${m.value === model ? plannerStyles.modelOptionActive : ''}`}
                       onClick={() => {
                         onModelChange(m.value)
-                        updateConfig({ selectedModel: m.value })
                         setModelOpen(false)
                       }}
                     >

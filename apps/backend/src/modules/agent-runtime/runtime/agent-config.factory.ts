@@ -5,6 +5,8 @@ import {
   RunAgentCommand,
   ToolDefinition,
 } from '../../../shared/types/agent';
+import { parseMultiOrchestration } from '../../../shared/utils/multi-agent.util';
+import { sanitizeModelName } from '../../model-management/model-name.util';
 import { AgentKnowledgeBindingService } from '../../knowledge/bases/agent-knowledge-binding.service';
 import { PluginRegistryService } from '../../plugins/plugin-registry.service';
 import { AgentService } from '../../single-agent/agent.service';
@@ -39,6 +41,9 @@ export class AgentConfigFactory {
         contextLimit: snapshotAgent.contextLimit,
         tools: command.publishedSnapshot.tools ?? [],
         knowledgeBindings: command.publishedSnapshot.knowledgeBindings ?? [],
+        // 发布运行优先使用快照固化的编排，保证多 Agent 版本可复现。
+        mode: (snapshotAgent.mode as AgentConfig['mode']) ?? 'chat',
+        orchestration: parseMultiOrchestration(snapshotAgent.orchestration),
       };
     }
 
@@ -68,7 +73,9 @@ export class AgentConfigFactory {
       workspaceId: agent.workspaceId,
       name: agent.name,
       systemPrompt: command.systemPrompt ?? agent.systemPrompt,
-      model: command.model ?? agent.model,
+      // 请求体可能携带前端模型下拉的内部占位值（__system_default__），
+      // 它不是模型名，必须在覆盖前过滤，否则会污染运行记录并透传给上游。
+      model: sanitizeModelName(command.model) ?? agent.model,
       // 预览运行允许请求体临时覆盖模型；未覆盖时使用 Agent 保存的模型引用。
       workspaceModelId: command.workspaceModelId ?? agent.workspaceModelId,
       temperature: command.temperature ?? agent.temperature,
@@ -76,6 +83,8 @@ export class AgentConfigFactory {
       contextLimit: agent.contextLimit,
       tools,
       knowledgeBindings,
+      mode: agent.mode as AgentConfig['mode'] ?? 'chat',
+      orchestration: parseMultiOrchestration(agent.orchestration),
     };
   }
 

@@ -9,6 +9,8 @@ interface BackendAgent {
   avatarUrl: string | null;
   systemPrompt: string;
   model: string;
+  // 新模型管理链路的引用；为空表示使用系统默认（内置 DeepSeek / 工作区默认）。
+  workspaceModelId: string | null;
   temperature: number;
   openingMessage: string | null;
   mode?: string | null;
@@ -37,6 +39,8 @@ export interface AgentConfig {
   orchestration: string;
   createdAt: string;
   model: string;
+  // 用户在「设置 → 模型管理」里配置的模型引用；null 表示系统默认。
+  workspaceModelId: string | null;
   temperature: number;
   openingMessage: string;
   contextLimit: number;
@@ -132,6 +136,7 @@ function toAgentConfig(backend: BackendAgent): AgentConfig {
     orchestration,
     createdAt: backend.createdAt,
     model: backend.model,
+    workspaceModelId: backend.workspaceModelId ?? null,
     temperature: backend.temperature,
     openingMessage: backend.openingMessage ?? '',
     contextLimit: backend.contextLimit,
@@ -146,6 +151,7 @@ export async function createAgent(params: {
   description: string;
   model?: string;
   mode?: 'chat' | 'single' | 'multi';
+  workspaceModelId?: string;
 }): Promise<AgentConfig> {
   const workspaceId = await getCurrentWorkspaceId();
 
@@ -156,6 +162,7 @@ export async function createAgent(params: {
     avatarUrl: params.avatar || undefined,
     systemPrompt: '',
     model: params.model ?? DEFAULT_AGENT_MODEL,
+    workspaceModelId: params.workspaceModelId,
     temperature: 0.7,
     contextLimit: 20,
     mode: params.mode ?? 'chat',
@@ -223,6 +230,7 @@ export async function updateAgent(
       | 'persona'
       | 'orchestration'
       | 'model'
+      | 'workspaceModelId'
       | 'temperature'
       | 'openingMessage'
       | 'contextLimit'
@@ -235,6 +243,10 @@ export async function updateAgent(
   if (patch.avatar !== undefined) backendPatch.avatarUrl = patch.avatar;
   if (patch.persona !== undefined) backendPatch.systemPrompt = patch.persona;
   if (patch.model !== undefined) backendPatch.model = patch.model;
+  // null 表示回到「系统默认」：后端 @IsOptional 会跳过校验，Prisma 写入 null 清空引用。
+  if (patch.workspaceModelId !== undefined) {
+    backendPatch.workspaceModelId = patch.workspaceModelId;
+  }
   if (patch.temperature !== undefined) backendPatch.temperature = patch.temperature;
   if (patch.openingMessage !== undefined) backendPatch.openingMessage = patch.openingMessage;
   if (patch.contextLimit !== undefined) backendPatch.contextLimit = patch.contextLimit;

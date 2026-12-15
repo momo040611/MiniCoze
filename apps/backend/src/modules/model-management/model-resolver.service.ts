@@ -6,6 +6,7 @@ import { BusinessException } from '../../common/exceptions/business.exception';
 import { PrismaService } from '../../database/prisma.service';
 import { CredentialService } from '../credentials/credential.service';
 import { WorkspaceModelService } from './workspace-model.service';
+import { sanitizeModelName } from './model-name.util';
 import { ResolveModelInput, ResolvedModel } from './types/resolved-model.type';
 
 @Injectable()
@@ -24,9 +25,11 @@ export class ModelResolverService {
     // 3. 工作区默认模型
     // 4. 旧 model 字符串 + 环境变量 Provider
     // 5. 环境变量默认模型
+    // 内部占位值（__system_default__ 等）不是有效 ID，先过滤再走优先级，
+    // 否则会被当成模型 ID 去查库，或更糟——被当成模型名发给上游。
     const candidateId =
-      input.requestedWorkspaceModelId ??
-      input.agentWorkspaceModelId ??
+      sanitizeModelName(input.requestedWorkspaceModelId) ??
+      sanitizeModelName(input.agentWorkspaceModelId) ??
       (input.workspaceId
         ? await this.workspaceModelService.getDefaultModelId(input.workspaceId)
         : null);
@@ -52,12 +55,14 @@ export class ModelResolverService {
     // legacy-env 只描述旧链路应使用的 provider/model。
     // 实际调用仍交给 AiGatewayService 的旧方法，保持环境变量初始化逻辑不变。
     const provider = this.configService.get<string>('ai.provider');
+    // 兜底防线：占位值/空串一律视为「未指定」，回落到环境变量配置的模型名。
+    const requestedModel = sanitizeModelName(legacyModelName);
 
     if (provider === 'openai') {
       return {
         providerType: ModelProviderType.OPENAI,
         modelId:
-          legacyModelName ||
+          requestedModel ||
           this.configService.get<string>('ai.openai.model') ||
           'gpt-4o-mini',
         baseUrl:
@@ -74,7 +79,7 @@ export class ModelResolverService {
     return {
       providerType: ModelProviderType.DEEPSEEK,
       modelId:
-        legacyModelName ||
+        requestedModel ||
         this.configService.get<string>('ai.deepseek.model') ||
         'deepseek-v4-flash',
       baseUrl:

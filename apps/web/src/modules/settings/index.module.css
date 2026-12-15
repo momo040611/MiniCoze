@@ -118,3 +118,37 @@
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* 模型管理区 */
+.modelSection {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  scroll-margin-top: 24px;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 18px 22px;
+  border: 1px solid #e8edf5;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.sectionTitle {
+  margin: 0 0 6px;
+  font-size: 17px;
+  color: #111827;
+}
+
+.sectionDesc {
+  margin: 0;
+  max-width: 640px;
+  color: #64748b;
+  line-height: 1.7;
+  font-size: 13px;
+}

@@ -1,20 +1,25 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import type { OrchestrationConfig, PlannerConfig, FlowConfig, MultiConfig, OpeningConfig } from '../types';
-import { parseOrchestration, serializeOrchestration, defaultPlannerConfig, defaultFlowConfig, defaultMultiConfig, defaultOpeningConfig } from '../utils';
+import { parseOrchestration, serializeOrchestration, defaultPlannerConfig, defaultFlowConfig, defaultMultiConfig, defaultOpeningConfig, normalizeMultiConfig } from '../utils';
 
 interface UseOrchestrationConfigOptions {
   initialOrchestration: string;
   agentId: string;
   agentOpeningMessage: string;
-  setModel: (model: string) => void;
   setDirty: (dirty: boolean) => void;
 }
 
+/**
+ * 编排配置（orchestration JSON）的读写。
+ *
+ * 注意：模型选择已改为由 Agent.workspaceModelId 独立管理，这里**不再**通过
+ * planner.selectedModel 反向 setModel。旧联动会在用户改动任意编排配置时，
+ * 把模型重置回 defaultPlannerConfig 里硬编码的 DeepSeek，导致新选的模型丢失。
+ */
 export function useOrchestrationConfig({
   initialOrchestration,
   agentId,
   agentOpeningMessage,
-  setModel,
   setDirty,
 }: UseOrchestrationConfigOptions) {
   const [orchestration, setOrchestration] = useState(initialOrchestration);
@@ -34,7 +39,7 @@ export function useOrchestrationConfig({
     [parsedConfig.flow],
   );
   const multiConfig = useMemo(
-    () => ({ ...defaultMultiConfig(), ...parsedConfig.multi }),
+    () => normalizeMultiConfig(parsedConfig.multi),
     [parsedConfig.multi],
   );
   const openingConfig = useMemo(
@@ -58,9 +63,8 @@ export function useOrchestrationConfig({
   const handlePlannerConfigChange = useCallback(
     (config: PlannerConfig) => {
       updateOrchestration({ planner: config });
-      setModel(config.selectedModel);
     },
-    [updateOrchestration, setModel],
+    [updateOrchestration],
   );
   const handleFlowConfigChange = useCallback(
     (config: FlowConfig) => updateOrchestration({ flow: config }),

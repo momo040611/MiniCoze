@@ -20,7 +20,7 @@ export interface AgentResponse {
   avatarUrl: string | null;
   systemPrompt: string;
   model: string;
-  // 可选的新模型引用。前端未接入设置页前，可以为空并继续使用 model 字符串。
+  // 用户在设置页配置的工作区模型引用；为空时回退到工作区默认模型 / 内置 DeepSeek。
   workspaceModelId: string | null;
   temperature: number;
   openingMessage: string | null;

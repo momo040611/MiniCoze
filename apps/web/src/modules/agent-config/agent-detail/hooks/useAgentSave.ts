@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import { message } from 'antd';
 import type { AgentMode } from '../types';
 import { updateAgent } from '../../../../api/agent-config/index';
+import { toWorkspaceModelId } from '../../../../api/agent-config/model-options';
 import { bindAgentTools, getPluginDetail } from '../../../../api/plugins';
 import { knowledgeApi } from '../../../../api/knowledge-base';
 import { replaceAgentWorkflowBindings } from '../../../../api/workflows';
@@ -136,7 +137,9 @@ export function useAgentSave({ agentId, onAgentUpdated, onSaveCompleted }: UseAg
       mode: current.mode,
       persona: current.persona,
       orchestration: current.orchestration,
-      model: current.model,
+      // 模型选择写入新链路 workspaceModelId；不再覆写 legacy model 字段，
+      // 否则会把 workspaceModelId 当成模型名写库，破坏内置 DeepSeek 兜底。
+      workspaceModelId: toWorkspaceModelId(current.model),
       temperature: current.temperature,
       openingMessage: current.openingMessage,
       contextLimit: current.contextLimit,

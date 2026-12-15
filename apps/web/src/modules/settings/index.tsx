@@ -1,4 +1,4 @@
-// 设置页 — 密钥管理（真实 API）+ 工作区设置 / 成员权限入口
+// 设置页 — 密钥管理（真实 API）+ 模型管理 + 工作区设置 / 成员权限入口
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -16,6 +16,7 @@ import {
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
+  CloudOutlined,
   DeleteOutlined,
   KeyOutlined,
   PlusOutlined,
@@ -29,6 +30,7 @@ import {
   type CredentialType,
   type WorkspaceCredential,
 } from '../../api/settings';
+import { ModelManagementSection } from './ModelManagement';
 import styles from './index.module.css';
 
 const CREDENTIAL_TYPE_OPTIONS: Array<{ value: CredentialType; label: string }> = [
@@ -171,7 +173,7 @@ export function SettingsPage() {
       <div className={styles.header}>
         <span className={styles.eyebrow}>Settings</span>
         <h1>设置</h1>
-        <p>集中管理工作区密钥、权限和平台级配置。</p>
+        <p>集中管理工作区密钥、模型服务与平台级配置。</p>
       </div>
 
       <div className={styles.grid}>
@@ -190,6 +192,20 @@ export function SettingsPage() {
               新建密钥
             </Button>
           </div>
+        </article>
+        <article
+          className={`${styles.panel} ${styles.linkPanel}`}
+          key="models"
+          onClick={() =>
+            document.getElementById('model-management')?.scrollIntoView({ behavior: 'smooth' })
+          }
+        >
+          <div className={styles.icon}>
+            <CloudOutlined />
+          </div>
+          <h2>模型管理</h2>
+          <p>配置自己的模型服务与模型，供智能体选用；不选时使用系统内置 DeepSeek。</p>
+          <span className={styles.linkHint}>查看模型管理 ↓</span>
         </article>
         <article
           className={`${styles.panel} ${styles.linkPanel}`}
@@ -216,6 +232,8 @@ export function SettingsPage() {
           <span className={styles.linkHint}>前往成员管理 →</span>
         </article>
       </div>
+
+      <ModelManagementSection />
 
       <div className={styles.tablePanel}>
         <h2 className={styles.tableTitle}>工作区密钥</h2>
