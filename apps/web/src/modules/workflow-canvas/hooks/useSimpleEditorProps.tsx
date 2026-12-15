@@ -60,11 +60,13 @@ function getValidationErrorSnapshot() {
 function ErrorAwareNodeRenderer({
     node,
     onSelectNode,
+    onNodeDeleted,
 }: {
     node: WorkflowNodeEntity
     onSelectNode?: (node: WorkflowNodeEntity) => void
+    onNodeDeleted?: (node: WorkflowNodeEntity) => void
 }) {
-    const { form, deleteNode } = useNodeRender()
+    const { form, deleteNode, selected } = useNodeRender()
     const errorsByNodeId = useSyncExternalStore(
         subscribeValidationErrors,
         getValidationErrorSnapshot,
@@ -89,13 +91,20 @@ function ErrorAwareNodeRenderer({
     const handleDelete = (event: ReactMouseEvent<HTMLButtonElement>) => {
         event.stopPropagation()
         event.preventDefault()
+
+        if (String(node.flowNodeType ?? '') === 'start' || String(node.flowNodeType ?? '') === 'end') {
+            return
+        }
+
+        // 删除后必须让外层清掉 selectedNode，否则配置面板会继续持有已销毁的节点实体。
+        onNodeDeleted?.(node)
         deleteNode()
     }
 
     const deleteButton = canDelete ? (
         <button
             type="button"
-            className={styles.nodeDeleteButton}
+            className={`${styles.nodeDeleteButton}${selected ? ` ${styles.nodeDeleteButtonVisible}` : ''}`}
             title="删除节点"
             aria-label="删除节点"
             onClick={handleDelete}
@@ -228,6 +237,7 @@ type UseSimpleEditorPropsParams = {
     workflowId?: string
     canvasData?: WorkflowCanvasData
     onSelectNode?: (node: WorkflowNodeEntity) => void
+    onNodeDeleted?: (node: WorkflowNodeEntity) => void
     onCanvasChange?: (canvasData: WorkflowCanvasData) => void
     onDirty?: () => void
     onSaveStart?: () => void
@@ -240,6 +250,7 @@ export const useSimpleEditorProps = ({
     workflowId,
     canvasData,
     onSelectNode,
+    onNodeDeleted,
     onCanvasChange,
     onDirty,
     onSaveStart,
@@ -337,7 +348,13 @@ export const useSimpleEditorProps = ({
 
             materials: {
                 renderDefaultNode: (props: WorkflowNodeProps) => {
-                    return <ErrorAwareNodeRenderer node={props.node} onSelectNode={onSelectNode} />
+                    return (
+                        <ErrorAwareNodeRenderer
+                            node={props.node}
+                            onSelectNode={onSelectNode}
+                            onNodeDeleted={onNodeDeleted}
+                        />
+                    )
                 },
             },
 
@@ -379,6 +396,7 @@ export const useSimpleEditorProps = ({
             workflowId,
             safeCanvasData,
             onSelectNode,
+            onNodeDeleted,
             onCanvasChange,
             onDirty,
             onSaveStart,

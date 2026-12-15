@@ -132,6 +132,9 @@ function WorkflowCanvasPage() {
     workflowId,
     canvasData: workflow?.canvasData,
     onSelectNode: setSelectedNode,
+    onNodeDeleted: useCallback(() => {
+      setSelectedNode(null)
+    }, []),
     onCanvasChange: handleCanvasChange,
     validationErrorsByNodeId,
     onDirty: useCallback(() => {
@@ -148,6 +151,62 @@ function WorkflowCanvasPage() {
       setSaveStatus('failed')
     }, []),
   })
+
+  // 删除当前选中的节点：开始/结束节点不允许删除。
+  // 注意顺序：先清空 selectedNode 再 dispose，否则配置面板会拿到已销毁的实体。
+  const deleteSelectedNode = useCallback(() => {
+    if (!selectedNode) {
+      return false
+    }
+
+    const nodeType = String(selectedNode.flowNodeType ?? '')
+
+    if (nodeType === 'start' || nodeType === 'end') {
+      message.warning('开始节点和结束节点不可删除')
+      return false
+    }
+
+    setSelectedNode(null)
+    selectedNode.dispose()
+    return true
+  }, [selectedNode])
+
+  // Delete / Backspace 快捷键：不依赖焦点落在画布根节点，
+  // 只要不在输入框、下拉面板或抽屉里按下就生效。
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Delete' && event.key !== 'Backspace') {
+        return
+      }
+
+      if (event.metaKey || event.ctrlKey || event.altKey) {
+        return
+      }
+
+      const target = event.target as HTMLElement | null
+
+      if (target) {
+        const tag = target.tagName?.toLowerCase()
+
+        if (
+          tag === 'input' ||
+          tag === 'textarea' ||
+          tag === 'select' ||
+          target.isContentEditable ||
+          target.closest('.ant-drawer, .ant-modal, .ant-popover, .ant-select-dropdown')
+        ) {
+          return
+        }
+      }
+
+      if (deleteSelectedNode()) {
+        event.preventDefault()
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [deleteSelectedNode])
 
   const handlePublish = useCallback(() => {
     if (!workflowId || !workflow) return
@@ -218,6 +277,7 @@ function WorkflowCanvasPage() {
           selectedNode={selectedNode}
           validationErrors={selectedNodeErrors}
           onNodeDataChange={handleCanvasChange}
+          onDeleteNode={deleteSelectedNode}
           onClose={() => setSelectedNode(null)}
         />
 

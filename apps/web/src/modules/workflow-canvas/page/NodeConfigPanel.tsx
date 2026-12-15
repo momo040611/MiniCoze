@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Drawer, Form, Input, InputNumber, Select, Switch } from 'antd';
+import { Alert, Button, Drawer, Form, Input, InputNumber, Popconfirm, Select, Switch } from 'antd';
+import { DeleteOutlined } from '@ant-design/icons';
 import {
   FlowNodeFormData,
   WorkflowContentChangeType,
@@ -27,6 +28,7 @@ type NodeConfigPanelProps = {
   selectedNode: WorkflowNodeEntity | null;
   validationErrors?: NodeValidationError[];
   onClose: () => void;
+  onDeleteNode?: () => void;
   onNodeDataChange?: (canvasData: WorkflowCanvasData) => void;
 };
 
@@ -871,6 +873,7 @@ function NodeConfigPanel({
   selectedNode,
   validationErrors = [],
   onClose,
+  onDeleteNode,
   onNodeDataChange,
 }: NodeConfigPanelProps) {
   const [form] = Form.useForm<NodeData>();
@@ -932,6 +935,24 @@ function NodeConfigPanel({
       mask={false}
       className={styles.drawer}
       rootClassName={styles.drawerRoot}
+      footer={
+        normalizeType(nodeType) !== 'start' && normalizeType(nodeType) !== 'end' ? (
+          <div className={styles.footer}>
+            <Popconfirm
+              title='删除该节点？'
+              description='该节点及其连线会一并从画布移除。'
+              okText='删除'
+              okButtonProps={{ danger: true }}
+              cancelText='取消'
+              onConfirm={() => onDeleteNode?.()}
+            >
+              <Button danger icon={<DeleteOutlined />}>
+                删除节点
+              </Button>
+            </Popconfirm>
+          </div>
+        ) : null
+      }
     >
       {validationErrors.length > 0 && (
         <Alert

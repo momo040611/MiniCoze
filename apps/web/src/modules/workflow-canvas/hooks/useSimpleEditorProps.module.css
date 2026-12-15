@@ -42,6 +42,7 @@
 
 .nodeShell:hover > .nodeDeleteButton,
 .annotationShell:hover > .nodeDeleteButton,
+.nodeDeleteButtonVisible,
 .nodeDeleteButton:focus-visible {
     display: inline-flex;
 }

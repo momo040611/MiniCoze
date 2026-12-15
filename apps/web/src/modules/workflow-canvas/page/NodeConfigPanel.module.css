@@ -41,6 +41,11 @@
   padding-bottom: 24px;
 }
 
+.footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .errorAlert {
   margin-bottom: 16px;
 }
