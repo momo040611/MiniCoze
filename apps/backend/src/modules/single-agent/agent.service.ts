@@ -8,6 +8,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { parseAgentPublishSnapshot } from '../publish/agent-publish-snapshot.util';
 import { WorkspaceModelService } from '../model-management/workspace-model.service';
 import { WorkspaceAccessService } from '../workspace/workspace-access.service';
+import { MultiAgentValidationService } from './multi-agent-validation.service';
 import { AgentQueryDto } from './dto/agent-query.dto';
 import { CreateAgentDto } from './dto/create-agent.dto';
 import { UpdateAgentDto } from './dto/update-agent.dto';
@@ -19,6 +20,7 @@ export class AgentService {
     private readonly prisma: PrismaService,
     private readonly workspaceAccessService: WorkspaceAccessService,
     private readonly workspaceModelService: WorkspaceModelService,
+    private readonly multiAgentValidation: MultiAgentValidationService,
   ) {}
 
   async create(
@@ -187,6 +189,17 @@ export class AgentService {
         updateAgentDto.workspaceModelId,
       );
     }
+
+    // 多 Agent 编排保存时做环校验，成环给出带路径的清晰错误。
+    await this.multiAgentValidation.assertNoCycle({
+      agentId,
+      workspaceId: agent.workspaceId,
+      mode: updateAgentDto.mode ?? agent.mode,
+      orchestration:
+        updateAgentDto.orchestration !== undefined
+          ? updateAgentDto.orchestration
+          : agent.orchestration,
+    });
 
     const updatedAgent = await this.prisma.agent.update({
       where: {

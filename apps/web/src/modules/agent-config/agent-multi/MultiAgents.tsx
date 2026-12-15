@@ -11,6 +11,7 @@ import { DatabaseTags } from '../components/DatabaseTags'
 import { WorkflowSelectModal } from '../components/WorkflowSelectModal'
 import { WorkflowTags } from '../components/WorkflowTags'
 import { AddPluginModal } from '../components/AddPluginModal'
+import { SubAgentPicker } from '../components/SubAgentPicker'
 import type { IPlugin } from '../../../api/plugins'
 import { useCanvas } from './hooks/useCanvas'
 import { calculateBezierPath, getPortPosition } from './utils'
@@ -154,6 +155,20 @@ function ConfigPanel({
               </div>
             </div>
           </div>
+        </CollapsePanel>
+
+        <CollapsePanel title="子 Agent 编排">
+          <SubAgentPicker
+            currentAgentId={agent.id}
+            value={config.subAgents ?? []}
+            sessionScope={config.sessionScope ?? 'isolated'}
+            onEmptyOutput={config.onEmptyOutput ?? 'skip'}
+            maxUpstreamChars={config.maxUpstreamChars ?? 8000}
+            onChange={(subAgents) => onConfigChange({ ...config, subAgents })}
+            onSessionScopeChange={(sessionScope) => onConfigChange({ ...config, sessionScope })}
+            onEmptyOutputChange={(onEmptyOutput) => onConfigChange({ ...config, onEmptyOutput })}
+            onMaxUpstreamCharsChange={(maxUpstreamChars) => onConfigChange({ ...config, maxUpstreamChars })}
+          />
         </CollapsePanel>
 
         <CollapsePanel title="技能">

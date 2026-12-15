@@ -38,6 +38,20 @@ export interface KnowledgeMessage {
   time?: string;
 }
 
+export interface SubAgentMessage {
+  kind: 'sub-agent';
+  id: string;
+  agentId: string;
+  name: string;
+  order: number;
+  total: number;
+  status: 'running' | 'success' | 'failed' | 'skipped';
+  content?: string;
+  truncated?: boolean;
+  error?: string;
+  time?: string;
+}
+
 export interface DebugMessage {
   kind: 'debug';
   id: string;
@@ -60,6 +74,7 @@ export type ChatItem =
   | ChatMessage
   | ToolCallMessage
   | KnowledgeMessage
+  | SubAgentMessage
   | DebugMessage
   | ErrorMessage;
 

@@ -8,6 +8,10 @@ import {
   type ToolCallCompletedEvent,
   type ToolCallCreatedEvent,
   type ToolCallFailedEvent,
+  type SubAgentStartedEvent,
+  type SubAgentCompletedEvent,
+  type SubAgentFailedEvent,
+  type SubAgentSkippedEvent,
 } from '../../../api/agent-runtime';
 import { deleteConversation, getConversation } from '../../../api/homepage';
 import type { ToolCallData } from '../../agent-config/components/ToolCallCard';
@@ -18,6 +22,7 @@ interface UseAgentChatOptions {
   agentId: string | null;
   preview: boolean;
   model?: string;
+  workspaceModelId?: string;
   systemPrompt?: string;
   temperature?: number;
   maxTokens?: number;
@@ -197,6 +202,7 @@ export function useAgentChat(options: UseAgentChatOptions) {
           conversationId: conversationIdRef.current ?? undefined,
           preview: options.preview,
           model: options.model || undefined,
+          workspaceModelId: options.workspaceModelId || undefined,
           systemPrompt: options.systemPrompt || undefined,
           temperature: options.temperature,
           maxTokens: options.maxTokens,
@@ -310,6 +316,47 @@ export function useAgentChat(options: UseAgentChatOptions) {
                     time,
                   }]);
                 }
+                break;
+              }
+              case 'sub_agent.started': {
+                const sub = event as SubAgentStartedEvent;
+                setItems((current) => [...current, {
+                  kind: 'sub-agent',
+                  id: `subagent-${sub.runId}-${sub.order}`,
+                  agentId: sub.agentId,
+                  name: sub.name,
+                  order: sub.order,
+                  total: sub.total,
+                  status: 'running',
+                  time: createTime(),
+                }]);
+                break;
+              }
+              case 'sub_agent.completed': {
+                const sub = event as SubAgentCompletedEvent;
+                setItems((current) => current.map((item) =>
+                  item.kind === 'sub-agent' && item.agentId === sub.agentId && item.order === sub.order
+                    ? { ...item, status: 'success', content: sub.content, truncated: sub.truncated }
+                    : item,
+                ));
+                break;
+              }
+              case 'sub_agent.failed': {
+                const sub = event as SubAgentFailedEvent;
+                setItems((current) => current.map((item) =>
+                  item.kind === 'sub-agent' && item.agentId === sub.agentId && item.order === sub.order
+                    ? { ...item, status: 'failed', error: sub.error }
+                    : item,
+                ));
+                break;
+              }
+              case 'sub_agent.skipped': {
+                const sub = event as SubAgentSkippedEvent;
+                setItems((current) => current.map((item) =>
+                  item.kind === 'sub-agent' && item.agentId === sub.agentId && item.order === sub.order
+                    ? { ...item, status: 'skipped', error: sub.reason }
+                    : item,
+                ));
                 break;
               }
               case 'run.completed':

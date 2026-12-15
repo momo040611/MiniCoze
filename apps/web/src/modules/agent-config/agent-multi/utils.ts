@@ -83,7 +83,23 @@ export function initializeConnections(nodes: CanvasNode[]): CanvasConnection[] {
   })
   return connections
 }
-export function initializeNodes(agent: AgentDetailData, subAgents: Array<{ id: string; name: string }>): CanvasNode[] {
+/** 画布可消费的子 Agent 引用：兼容旧 {id,name} 与新 {agentId,order,alias}。 */
+export interface SubAgentLike {
+  id?: string;
+  agentId?: string;
+  name?: string;
+  alias?: string;
+  order?: number;
+}
+
+function subAgentKey(sub: SubAgentLike): string {
+  return sub.agentId || sub.id || ''
+}
+function subAgentLabel(sub: SubAgentLike): string {
+  return sub.alias || sub.name || sub.agentId || sub.id || '子 Agent'
+}
+
+export function initializeNodes(agent: AgentDetailData, subAgents: SubAgentLike[]): CanvasNode[] {
   const nodes: CanvasNode[] = []
 
   nodes.push(createNode('start', START_X, START_Y, { id: 'node-start', label: '开始' }))
@@ -106,7 +122,8 @@ export function initializeNodes(agent: AgentDetailData, subAgents: Array<{ id: s
     const subX = agentX + NODE_DIMENSIONS.agent.width / 2 + H_GAP + NODE_DIMENSIONS.subAgent.width / 2 + i * (NODE_DIMENSIONS.subAgent.width + H_GAP + 40)
     const subY = START_Y - 20 + (i % 2 === 0 ? 0 : 140)
     nodes.push(createNode('subAgent', subX, subY, {
-      label: sub.name,
+      id: `node-sub-${subAgentKey(sub)}`,
+      label: subAgentLabel(sub),
       subtitle: '子 Agent',
       modelName: 'DeepSeek V4 Flash',
       skills: ['意图识别', '对话管理', '上下文理解'],

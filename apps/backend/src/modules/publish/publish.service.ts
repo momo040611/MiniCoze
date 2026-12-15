@@ -18,6 +18,7 @@ import type {
   ToolDefinition,
 } from '../../shared/types/agent';
 import { WorkspaceAccessService } from '../workspace/workspace-access.service';
+import { MultiAgentValidationService } from '../single-agent/multi-agent-validation.service';
 import { buildWorkflowToolDefinition } from '../workflow/workflow-tool.util';
 import { OfflineAgentDto } from './dto/offline-agent.dto';
 import { PublishAgentDto } from './dto/publish-agent.dto';
@@ -74,6 +75,7 @@ export class PublishService {
     private readonly workspaceAccessService: WorkspaceAccessService,
     private readonly publishChannelService: PublishChannelService,
     private readonly publishRecordService: PublishRecordService,
+    private readonly multiAgentValidation: MultiAgentValidationService,
   ) {}
 
   async checkAgent(
@@ -106,6 +108,18 @@ export class PublishService {
     );
 
     this.assertAgentCanPublish(agent);
+    // 多 Agent 发布门禁：引用的子 Agent 必须均已发布，且编排无环。
+    await this.multiAgentValidation.assertSubAgentsPublished({
+      workspaceId: agent.workspaceId,
+      mode: agent.mode,
+      orchestration: agent.orchestration,
+    });
+    await this.multiAgentValidation.assertNoCycle({
+      agentId: agent.id,
+      workspaceId: agent.workspaceId,
+      mode: agent.mode,
+      orchestration: agent.orchestration,
+    });
     const snapshot = this.buildAgentSnapshot(agent);
 
     const result = await this.prisma.$transaction(async (tx) => {

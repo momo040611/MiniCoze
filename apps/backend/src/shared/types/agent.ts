@@ -80,6 +80,54 @@ export interface RuntimeAttachment {
   size?: number;
 }
 
+// ── 多 Agent 编排（引用式子 Agent）──
+
+/** 与前端 AgentMode 对齐；运行时据此分派执行策略。 */
+export type AgentMode = 'chat' | 'single' | 'multi';
+
+/**
+ * 子 Agent 会话作用域。
+ * - isolated：子 Agent 用派生 conversationId，不加载主控历史，只接收显式注入的上游输出。
+ * - shared：子 Agent 沿用主控 conversationId，读取完整历史，输出带 agentId 标记。
+ */
+export type SessionScope = 'isolated' | 'shared';
+
+/** 对已有 Agent 的引用（order 从 0 起，必须连续且不重复）。 */
+export interface SubAgentRef {
+  agentId: string;
+  order: number;
+  alias?: string;
+}
+
+/** 子 Agent 空输出时的处理策略。 */
+export type OnEmptyOutput = 'skip' | 'fail';
+
+/** 结构化编排配置：由 Agent.orchestration（JSON 字符串）解析而来。 */
+export interface MultiOrchestration {
+  subAgents: SubAgentRef[];
+  sessionScope: SessionScope;
+  onEmptyOutput: OnEmptyOutput;
+  maxUpstreamChars: number;
+}
+
+/** 单个子 Agent 的最终输出载荷，注入下游时格式由 buildUpstreamMessage 统一构造。 */
+export interface UpstreamPayload {
+  agentId: string;
+  alias?: string;
+  order: number;
+  content: string;
+  /** content 是否因超过 maxUpstreamChars 被截断。 */
+  truncated: boolean;
+}
+
+// 默认编排值：字段缺失/旧数据时回落，保证运行时行为可预测。
+export const DEFAULT_MULTI_ORCHESTRATION: MultiOrchestration = {
+  subAgents: [],
+  sessionScope: 'isolated',
+  onEmptyOutput: 'skip',
+  maxUpstreamChars: 8000,
+};
+
 // ── Agent 配置 ──
 export interface AgentConfig {
   id: string;
@@ -95,6 +143,9 @@ export interface AgentConfig {
   contextLimit: number;
   tools: ToolDefinition[];
   knowledgeBindings?: RuntimeKnowledgeBinding[];
+  // 运行模式与结构化编排；仅 multi 模式且配置有效时编排非空。
+  mode?: AgentMode;
+  orchestration?: MultiOrchestration | null;
 }
 
 // ── 流式事件 ──
@@ -173,6 +224,39 @@ export type RuntimeEvent =
       runId: string;
       knowledge: KnowledgeBoundStatus;
     }
+  | {
+      type: 'sub_agent.started';
+      runId: string;
+      agentId: string;
+      name: string;
+      order: number;
+      total: number;
+    }
+  | {
+      type: 'sub_agent.completed';
+      runId: string;
+      agentId: string;
+      name: string;
+      order: number;
+      content: string;
+      truncated: boolean;
+    }
+  | {
+      type: 'sub_agent.failed';
+      runId: string;
+      agentId: string;
+      name: string;
+      order: number;
+      error: string;
+    }
+  | {
+      type: 'sub_agent.skipped';
+      runId: string;
+      agentId: string;
+      name: string;
+      order: number;
+      reason: string;
+    }
   | { type: 'run.completed'; runId: string; usage?: TokenUsage }
   | { type: 'run.canceled'; runId: string }
   | { type: 'run.failed'; runId: string; error: string }
@@ -212,6 +296,9 @@ export interface RunAgentCommand {
       workspaceModelId?: string | null;
       temperature: number;
       contextLimit: number;
+      // 编排模式与原始 JSON（发布快照已固化）；运行时据此解析出结构化编排。
+      mode?: string;
+      orchestration?: string;
     };
     tools?: ToolDefinition[];
     knowledgeBindings?: RuntimeKnowledgeBinding[];

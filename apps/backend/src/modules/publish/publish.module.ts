@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AgentModule } from '../single-agent/agent.module';
 import { WorkspaceModule } from '../workspace/workspace.module';
 import { PublishChannelController } from './publish-channel.controller';
 import { PublishChannelService } from './publish-channel.service';
@@ -10,7 +11,7 @@ import { WorkflowPublishController } from './workflow-publish.controller';
 import { WorkflowPublishService } from './workflow-publish.service';
 
 @Module({
-  imports: [WorkspaceModule],
+  imports: [WorkspaceModule, AgentModule],
   controllers: [
     PublishController,
     PublishChannelController,

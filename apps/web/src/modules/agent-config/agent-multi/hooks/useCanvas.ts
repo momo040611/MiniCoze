@@ -5,12 +5,13 @@ import {
   snapToGrid, generateId, createNode, cloneHistory,
   calculateBezierPath, getPortPosition,
   initializeNodes, initializeConnections,
+  type SubAgentLike,
 } from '../utils'
 import { MIN_SCALE, MAX_SCALE, CONN_ID_PREFIX } from '../constants'
 
 interface UseCanvasOptions {
   agent: AgentDetailData
-  subAgents: Array<{ id: string; name: string }>
+  subAgents: SubAgentLike[]
 }
 
 export function useCanvas({ agent, subAgents }: UseCanvasOptions) {
@@ -33,6 +34,23 @@ export function useCanvas({ agent, subAgents }: UseCanvasOptions) {
 
   const [history, setHistory] = useState<HistoryEntry[]>([cloneHistory(initialNodes, initialConnections)])
   const [historyIndex, setHistoryIndex] = useState(0)
+
+  // 画布节点由落库的 subAgents 驱动：当引用的 Agent 列表变化时重建节点与连线，
+  // 保证画布展示与保存的编排一致（拖拽位置等本地态不落库，属预期）。
+  const subAgentSignature = subAgents
+    .map(s => s.agentId || s.id || '')
+    .filter(Boolean)
+    .join('|')
+  const lastSignatureRef = useRef(subAgentSignature)
+  useEffect(() => {
+    if (lastSignatureRef.current === subAgentSignature) return
+    lastSignatureRef.current = subAgentSignature
+    setNodes(initialNodes)
+    setConnections(initialConnections)
+    setSelectedNodeId(null)
+    setHistory([cloneHistory(initialNodes, initialConnections)])
+    setHistoryIndex(0)
+  }, [subAgentSignature, initialNodes, initialConnections])
 
   const [connectingFrom, setConnectingFrom] = useState<ConnectingFrom | null>(null)
   const [isPanning, setIsPanning] = useState(false)

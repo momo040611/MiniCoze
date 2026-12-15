@@ -5,6 +5,7 @@ import { ModelManagementModule } from '../model-management/model-management.modu
 import { WorkspaceModule } from '../workspace/workspace.module';
 import { AgentController } from './agent.controller';
 import { AgentService } from './agent.service';
+import { MultiAgentValidationService } from './multi-agent-validation.service';
 import { SingleAgentRunner } from './single-agent-runner';
 
 // AgentModule 引入 ModelManagementModule 后，SingleAgentRunner 才能在运行时解析数据库模型。
@@ -13,9 +14,15 @@ import { SingleAgentRunner } from './single-agent-runner';
   controllers: [AgentController],
   providers: [
     AgentService,
+    MultiAgentValidationService,
     SingleAgentRunner,
     { provide: AGENT_EXECUTION_STRATEGY, useExisting: SingleAgentRunner },
   ],
-  exports: [AgentService, AGENT_EXECUTION_STRATEGY],
+  exports: [
+    AgentService,
+    MultiAgentValidationService,
+    SingleAgentRunner,
+    AGENT_EXECUTION_STRATEGY,
+  ],
 })
 export class AgentModule {}

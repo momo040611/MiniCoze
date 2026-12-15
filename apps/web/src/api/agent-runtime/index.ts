@@ -22,6 +22,10 @@ export type RuntimeEventType =
   | 'tool.call.completed'
   | 'tool.call.failed'
   | 'knowledge.status'
+  | 'sub_agent.started'
+  | 'sub_agent.completed'
+  | 'sub_agent.failed'
+  | 'sub_agent.skipped'
   | 'run.completed'
   | 'run.failed'
   | 'stream.done';
@@ -86,6 +90,43 @@ export interface ToolCallFailedEvent {
   error: string;
 }
 
+export interface SubAgentStartedEvent {
+  type: 'sub_agent.started';
+  runId: string;
+  agentId: string;
+  name: string;
+  order: number;
+  total: number;
+}
+
+export interface SubAgentCompletedEvent {
+  type: 'sub_agent.completed';
+  runId: string;
+  agentId: string;
+  name: string;
+  order: number;
+  content: string;
+  truncated: boolean;
+}
+
+export interface SubAgentFailedEvent {
+  type: 'sub_agent.failed';
+  runId: string;
+  agentId: string;
+  name: string;
+  order: number;
+  error: string;
+}
+
+export interface SubAgentSkippedEvent {
+  type: 'sub_agent.skipped';
+  runId: string;
+  agentId: string;
+  name: string;
+  order: number;
+  reason: string;
+}
+
 export interface RunCompletedEvent {
   type: 'run.completed';
   runId: string;
@@ -117,6 +158,10 @@ export type RuntimeEvent =
   | ToolCallCreatedEvent
   | ToolCallCompletedEvent
   | ToolCallFailedEvent
+  | SubAgentStartedEvent
+  | SubAgentCompletedEvent
+  | SubAgentFailedEvent
+  | SubAgentSkippedEvent
   | RunCompletedEvent
   | RunCanceledEvent
   | RunFailedEvent
@@ -130,6 +175,8 @@ export interface RunAgentParams {
   conversationId?: string;
   preview?: boolean;
   model?: string;
+  /** 工作区模型引用（与 model 二选一：选了数据库模型就传这个，不要再传 model 字符串） */
+  workspaceModelId?: string;
   systemPrompt?: string;
   temperature?: number;
   maxTokens?: number;
@@ -178,6 +225,7 @@ export async function runAgentStream(
       conversationId: params.conversationId,
       preview: params.preview,
       model: params.model,
+      workspaceModelId: params.workspaceModelId,
       systemPrompt: params.systemPrompt,
       temperature: params.temperature,
       maxTokens: params.maxTokens,

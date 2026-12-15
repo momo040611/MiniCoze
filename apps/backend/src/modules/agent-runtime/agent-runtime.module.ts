@@ -18,7 +18,10 @@ import { RuntimeKnowledgeService } from './runtime/runtime-knowledge.service';
 import { RuntimePrismaRepository } from './runtime/runtime-prisma.repository';
 import { RuntimeSettingsService } from './runtime/runtime-settings.service';
 import { RuntimeToolExecutionService } from './runtime/runtime-tool-execution.service';
+import { MultiAgentRunner } from './runtime/strategies/multi-agent-runner';
+import { ExecutionStrategyResolver } from './runtime/strategies/execution-strategy.resolver';
 import { RUNTIME_REPOSITORY, TOOL_EXECUTOR } from './runtime/runtime.tokens';
+import { AGENT_EXECUTION_STRATEGY } from '../../shared/tokens/runtime.tokens';
 
 @Module({
   imports: [
@@ -42,6 +45,11 @@ import { RUNTIME_REPOSITORY, TOOL_EXECUTOR } from './runtime/runtime.tokens';
     RuntimeSettingsService,
     RuntimeToolExecutionService,
     ConversationMemoryService,
+    MultiAgentRunner,
+    ExecutionStrategyResolver,
+    // 按 mode 分派：single/chat 走 SingleAgentRunner，multi 走 MultiAgentRunner。
+    // 覆盖 AgentModule 导出的同名 token，使运行时使用分派器。
+    { provide: AGENT_EXECUTION_STRATEGY, useExisting: ExecutionStrategyResolver },
     { provide: RUNTIME_REPOSITORY, useClass: RuntimePrismaRepository },
     { provide: TOOL_EXECUTOR, useExisting: RuntimeToolExecutionService },
   ],
