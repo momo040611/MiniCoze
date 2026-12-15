@@ -1,5 +1,13 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { Button, Tag } from 'antd';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type ClipboardEvent,
+  type DragEvent,
+} from 'react';
+import { Button, Tag, message } from 'antd';
 import {
   BookOutlined,
   CheckCircleFilled,
@@ -9,11 +17,16 @@ import {
   LoadingOutlined,
   PaperClipOutlined,
 } from '@ant-design/icons';
+import {
+  toRuntimeModelName,
+  toWorkspaceModelId,
+} from '../../../api/agent-config/model-options';
 import type { OpeningConfig } from '../agent-detail';
 import { ChatAttachmentList } from '../../chat/components/ChatAttachmentList';
 import { useAgentChat } from '../../chat/hooks/useAgentChat';
 import {
   CHAT_ATTACHMENT_ACCEPT,
+  MAX_CHAT_ATTACHMENTS,
   useChatAttachments,
 } from '../../chat/hooks/useChatAttachments';
 import type {
@@ -67,8 +80,17 @@ export function PreviewChat({
   const [inputValue, setInputValue] = useState('');
   const [runHistoryOpen, setRunHistoryOpen] = useState(false);
   const [knowledgeDismissed, setKnowledgeDismissed] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
+
+  // model 传进来的是「模型下拉的选中值」，可能是内部占位值（__system_default__）
+  // 或工作区模型 ID，两者都不能直接当模型名发给上游：
+  // - 工作区模型 ID → 走 workspaceModelId 字段
+  // - 内部占位值 → 两个都不传，由后端按已保存配置解析
+  const runtimeWorkspaceModelId = toWorkspaceModelId(model) ?? undefined;
+  const runtimeModel = runtimeWorkspaceModelId ? undefined : toRuntimeModelName(model);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const dragCounterRef = useRef(0);
   const {
     selectedAttachments,
     readyAttachments,
@@ -91,7 +113,8 @@ export function PreviewChat({
   } = useAgentChat({
     agentId,
     preview: true,
-    model,
+    model: runtimeModel,
+    workspaceModelId: runtimeWorkspaceModelId,
     systemPrompt: persona,
     temperature,
     knowledgeBaseId,
@@ -147,10 +170,68 @@ export function PreviewChat({
   }, [agentId, clearAttachments, deleteCurrentConversation]);
 
   const handleFileChange = useCallback((event: ChangeEvent<HTMLInputElement>) => {
-    const files = event.target.files;
+    // FileList 是「活」的：必须先把文件快照成数组，再重置 input。
+    // 否则 value='' 会同步清空 FileList，selectFiles 拿到空数组，表现就是「选完文件毫无反应」。
+    const files = Array.from(event.target.files ?? []);
     event.target.value = '';
-    if (files && files.length > 0) void selectFiles(files);
+    if (files.length > 0) void selectFiles(files);
   }, [selectFiles]);
+
+  // 支持直接拖拽文件到调试框，省去点回形针再选文件。
+  const handleDragEnter = useCallback((event: DragEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    dragCounterRef.current += 1;
+    if (event.dataTransfer.types.includes('Files')) {
+      setIsDragging(true);
+    }
+  }, []);
+
+  const handleDragLeave = useCallback((event: DragEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    dragCounterRef.current -= 1;
+    if (dragCounterRef.current <= 0) {
+      dragCounterRef.current = 0;
+      setIsDragging(false);
+    }
+  }, []);
+
+  const handleDragOver = useCallback((event: DragEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+  }, []);
+
+  const handleDrop = useCallback(
+    (event: DragEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      dragCounterRef.current = 0;
+      setIsDragging(false);
+
+      const files = Array.from(event.dataTransfer.files);
+      if (files.length === 0) return;
+
+      const { rejectedCount } = selectFiles(files);
+      if (rejectedCount > 0) {
+        message.warning(
+          `单条消息最多添加 ${MAX_CHAT_ATTACHMENTS} 个附件，已忽略超出的 ${rejectedCount} 个`,
+        );
+      }
+    },
+    [selectFiles],
+  );
+
+  // 支持直接粘贴图片/文件（截图后 Ctrl+V）。
+  const handlePaste = useCallback(
+    (event: ClipboardEvent<HTMLInputElement>) => {
+      const files = Array.from(event.clipboardData?.files ?? []);
+      if (files.length === 0) return;
+      event.preventDefault();
+      selectFiles(files);
+    },
+    [selectFiles],
+  );
 
   const renderMessage = (message: ChatMessage) => {
     const isUser = message.sender === 'user';
@@ -232,11 +313,27 @@ export function PreviewChat({
   const showKnowledgeHint = !knowledgeBaseId && !knowledgeEvent;
 
   return (
-    <div className={styles.previewBox}>
+    <div
+      className={styles.previewBox}
+      onDragEnter={handleDragEnter}
+      onDragLeave={handleDragLeave}
+      onDragOver={handleDragOver}
+      onDrop={handleDrop}
+    >
+      {isDragging && (
+        <div className={styles.dragOverlay}>
+          <PaperClipOutlined style={{ fontSize: 24, color: '#565fe2' }} />
+          <span>释放文件以上传</span>
+        </div>
+      )}
       <div className={styles.previewToolbar}>
         <span className={styles.previewToolbarText}>预览与调试</span>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          {model && <Tag color='purple' style={{ margin: 0, fontSize: 11 }}>{model}</Tag>}
+          {model && (
+            <Tag color='purple' style={{ margin: 0, fontSize: 11 }}>
+              {runtimeWorkspaceModelId ? '工作区模型' : (runtimeModel || '系统默认')}
+            </Tag>
+          )}
           <button
             className={styles.previewClearBtn}
             type='button'
@@ -324,6 +421,7 @@ export function PreviewChat({
           placeholder='输入消息调试智能体...'
           value={inputValue}
           onChange={(event) => setInputValue(event.target.value)}
+          onPaste={handlePaste}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.shiftKey) void doSend(inputValue);
           }}

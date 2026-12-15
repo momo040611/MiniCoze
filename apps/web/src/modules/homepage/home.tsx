@@ -12,6 +12,7 @@ import { getConversations, deleteConversation } from '../../api/homepage'
 import type { Conversation } from '../../api/homepage'
 import { getAgentList } from '../../api/agent-config'
 import { ToolCallCard } from '../agent-config/components/ToolCallCard'
+import { SubAgentCard } from '../agent-config/components/SubAgentCard'
 import { DebugInfoPanel } from '../agent-config/components/DebugInfoPanel'
 import { KnowledgeStatus } from '../agent-config/components/KnowledgeStatus'
 import { MarkdownRenderer } from './components/chat/MarkdownRenderer'
@@ -391,12 +392,14 @@ export function HomepageIndex() {
   }, [stopChat])
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files
-    if (!files || files.length === 0) return
-
+    // FileList 是「活」的：先快照成数组再重置 input，
+    // 否则 value='' 会把 FileList 清空，导致选完文件毫无反应。
+    const files = Array.from(e.target.files ?? [])
     if (fileInputRef.current) {
       fileInputRef.current.value = ''
     }
+    if (files.length === 0) return
+
     const { rejectedCount } = selectFiles(files)
     if (rejectedCount > 0) {
       message.warning(`单条消息最多添加 ${MAX_CHAT_ATTACHMENTS} 个附件，已忽略超出的 ${rejectedCount} 个`)
@@ -406,6 +409,17 @@ export function HomepageIndex() {
   // 拖拽上传状态
   const [isDragging, setIsDragging] = useState(false)
   const dragCounterRef = useRef(0)
+
+  // 支持直接粘贴文件/截图（Ctrl+V）上传附件。
+  const handlePasteFiles = useCallback((e: React.ClipboardEvent<HTMLElement>) => {
+    const files = Array.from(e.clipboardData?.files ?? [])
+    if (files.length === 0) return
+    e.preventDefault()
+    const { rejectedCount } = selectFiles(files)
+    if (rejectedCount > 0) {
+      message.warning(`单条消息最多添加 ${MAX_CHAT_ATTACHMENTS} 个附件，已忽略超出的 ${rejectedCount} 个`)
+    }
+  }, [selectFiles])
 
   const handleDragEnter = useCallback((e: React.DragEvent) => {
     e.preventDefault()
@@ -521,6 +535,11 @@ export function HomepageIndex() {
       return <ToolCallCard key={item.id} data={item.toolData} />
     }
 
+    // 多 Agent 子 Agent 进度卡片
+    if (item.kind === 'sub-agent') {
+      return <SubAgentCard key={item.id} data={item} />
+    }
+
     if (item.kind === 'knowledge' || item.kind === 'debug') {
       return null
     }
@@ -595,7 +614,7 @@ export function HomepageIndex() {
 
           {/* 操作按钮栏 */}
           {item.status === 'success' && !isStreaming && (
-            <div className={styles.messageActions}>
+            <div className={`${styles.messageActions} ${isUser ? styles.userMessageActions : ''}`}>
               {!isUser && (
                 <>
                   <Button
@@ -873,6 +892,7 @@ export function HomepageIndex() {
                 placeholder={NavPlaceholderText}
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
+                onPaste={handlePasteFiles}
                 onKeyDown={handleKeyDown}
                 autoSize={{ minRows: 1, maxRows: 3 }}
                 variant="borderless"
