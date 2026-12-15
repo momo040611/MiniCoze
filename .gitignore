@@ -16,6 +16,9 @@ apps/backend/.env.bak.*
 *.dump
 *.sql.gz
 
+# 本地 Docker 开发数据（pgvector / redis 持久化目录）
+deploy/docker/.data/
+
 # 编辑器与工具目录
 .vscode/
 .idea/

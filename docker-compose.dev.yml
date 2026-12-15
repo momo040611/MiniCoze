@@ -1,0 +1,46 @@
+# ============================================================
+# MiniCoze 本地开发一键启动（只编排基础设施：PostgreSQL + Redis）
+# 业务服务（后端 NestJS / 前端 Vite）在宿主机本地跑，保证热更新与"本地最新代码"
+#
+# 用法：pnpm run dev:docker  （停止容器：pnpm run dev:docker:down）
+# ============================================================
+
+services:
+  # 知识库依赖 pgvector 的 vector 类型与 HNSW 索引，必须用 pgvector 镜像
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: minicoze-dev-pg
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: 666dejxh
+      POSTGRES_DB: miniCoze
+    ports:
+      # 与 apps/backend/.env 里的 DATABASE_URL 保持一致（127.0.0.1:5433）
+      - '5433:5432'
+    volumes:
+      # 数据持久化到项目内 deploy/docker/.data，容器删了数据也在
+      - ./deploy/docker/.data/pg:/var/lib/postgresql/data
+      # 首次初始化自动建 vector 扩展（业务账号无权 CREATE EXTENSION，必须走这里）
+      - ./deploy/docker/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d miniCoze']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # 代码目前是预留配置（进程内任务队列），先起好避免以后切 Redis 时缺服务
+  redis:
+    image: redis:7-alpine
+    container_name: minicoze-dev-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    ports:
+      - '6379:6379'
+    volumes:
+      - ./deploy/docker/.data/redis:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20

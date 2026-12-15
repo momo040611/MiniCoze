@@ -9,6 +9,9 @@
     "build:web": "pnpm --filter web build",
     "preview:web": "pnpm --filter web preview",
     "lint:web": "pnpm --filter web lint",
+    "dev:docker": "bash scripts/dev-docker.sh",
+    "dev:docker:down": "bash scripts/dev-docker-down.sh",
+    "kb:embeddings": "node scripts/seed-kb-embeddings.mjs",
     "deploy:upload": "powershell -NoProfile -ExecutionPolicy Bypass -File deploy/upload.ps1"
   },
   "workspaces": [
