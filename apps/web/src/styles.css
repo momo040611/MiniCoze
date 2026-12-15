@@ -105,52 +105,75 @@ select {
 
 /* ── Welcome Page ── */
 .app-shell {
+  position: relative;
+  overflow: hidden;
   min-height: 100vh;
   display: grid;
   place-items: center;
-  padding: 32px;
+  padding: 48px 32px;
   background:
-    radial-gradient(circle at top left, rgba(34, 197, 94, 0.18), transparent 32rem),
+    radial-gradient(circle at top left, rgba(34, 197, 94, 0.16), transparent 34rem),
     linear-gradient(135deg, #f8fafc 0%, #eef2ff 48%, #f4f8f3 100%);
+  animation: shell-fade 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.workspace-panel {
-  width: min(960px, 100%);
-  padding: 48px 56px;
+/* 缓慢漂移的背景光斑：只动 transform，不触发重绘 */
+.app-shell::before {
+  content: '';
+  position: absolute;
+  top: -20%;
+  left: -8%;
+  width: 55vw;
+  height: 55vw;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(15, 118, 110, 0.14) 0%, rgba(34, 197, 94, 0.06) 42%, transparent 70%);
+  animation: halo-drift 20s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.welcome-container {
+  position: relative;
+  z-index: 1;
+  width: min(1180px, 100%);
+  display: grid;
+  grid-template-columns: 1fr 1.05fr;
+  align-items: center;
+  gap: clamp(40px, 7vw, 110px);
+}
+
+.welcome-intro {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 22px;
+}
+
+.welcome-brand-row {
+  display: flex;
   align-items: center;
-  text-align: center;
-  gap: 32px;
-  border: 1px solid rgba(104, 119, 144, 0.22);
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.78);
-  box-shadow: 0 24px 80px rgba(24, 32, 47, 0.12);
-  backdrop-filter: blur(18px);
+  gap: 16px;
+  animation: rise-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.08s backwards;
 }
 
 .brand-mark {
-  width: 72px;
-  height: 72px;
+  width: 60px;
+  height: 60px;
   display: grid;
   place-items: center;
-  border-radius: 16px;
+  border-radius: 14px;
   background: linear-gradient(135deg, #18202f 0%, #0f766e 100%);
   color: #fff;
-  font-size: 28px;
+  font-size: 24px;
   font-weight: 800;
   letter-spacing: 1px;
-}
-
-.intro {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  flex-shrink: 0;
 }
 
 .eyebrow {
   margin: 0;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 2px;
@@ -159,45 +182,30 @@ select {
 
 #page-title {
   margin: 0;
-  font-size: clamp(28px, 5vw, 42px);
+  font-size: clamp(34px, 4.6vw, 56px);
   font-weight: 800;
-  line-height: 1.2;
+  line-height: 1.12;
+  letter-spacing: -0.5px;
   color: #18202f;
+  animation: rise-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.16s backwards;
 }
 
 .summary {
   margin: 0;
-  max-width: 520px;
+  max-width: 460px;
   font-size: 16px;
-  line-height: 1.7;
+  line-height: 1.75;
   color: #506070;
-}
-
-.capability-grid {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-}
-
-.capability-grid span {
-  padding: 8px 20px;
-  border: 1px solid rgba(104, 119, 144, 0.2);
-  border-radius: 100px;
-  font-size: 14px;
-  font-weight: 500;
-  color: #374151;
-  background: rgba(255, 255, 255, 0.7);
-  transition: border-color 0.15s, background 0.15s;
-}
-
-.capability-grid span:hover {
-  border-color: #22c55e;
-  background: rgba(34, 197, 94, 0.06);
+  animation: rise-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.24s backwards;
 }
 
 .welcome-cta {
-  padding: 14px 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 6px;
+  padding: 15px 44px;
   border: none;
   border-radius: 10px;
   background: linear-gradient(135deg, #18202f 0%, #0f766e 100%);
@@ -205,16 +213,165 @@ select {
   font-size: 16px;
   font-weight: 700;
   cursor: pointer;
-  transition: opacity 0.15s, transform 0.15s;
+  transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.15s, opacity 0.15s;
+  animation: rise-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.32s backwards;
+}
+
+.cta-arrow {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .welcome-cta:hover {
-  opacity: 0.9;
-  transform: translateY(-1px);
+  opacity: 0.94;
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(15, 118, 110, 0.22);
+}
+
+.welcome-cta:hover .cta-arrow {
+  transform: translateX(4px);
 }
 
 .welcome-cta:active {
   transform: translateY(0);
+  box-shadow: 0 2px 8px rgba(15, 118, 110, 0.18);
+  transition-duration: 80ms;
+}
+
+/* ── 右侧能力卡片网格 ── */
+.capability-showcase {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.capability-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 20px 18px;
+  border: 1px solid rgba(104, 119, 144, 0.16);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.74);
+  box-shadow: 0 8px 24px rgba(24, 32, 47, 0.06);
+  backdrop-filter: blur(10px);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s, box-shadow 0.18s;
+  animation: card-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.capability-card:nth-child(1) { animation-delay: 0.2s; }
+.capability-card:nth-child(2) { animation-delay: 0.28s; }
+.capability-card:nth-child(3) { animation-delay: 0.36s; }
+.capability-card:nth-child(4) { animation-delay: 0.44s; }
+.capability-card:nth-child(5) { animation-delay: 0.52s; }
+
+.capability-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(15, 118, 110, 0.4);
+  box-shadow: 0 14px 30px rgba(15, 118, 110, 0.13);
+}
+
+.capability-icon {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 11px;
+  background: rgba(15, 118, 110, 0.1);
+  color: #0f766e;
+}
+
+.capability-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.capability-text {
+  min-width: 0;
+}
+
+.capability-title {
+  margin: 1px 0 5px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #18202f;
+}
+
+.capability-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #6b7280;
+}
+
+/* ── 入场关键帧（只用 transform / opacity） ── */
+@keyframes shell-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes halo-drift {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(12vw, 8vh, 0); }
+}
+
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes card-rise {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ── 减少动态效果：保留全部内容与状态 ── */
+@media (prefers-reduced-motion: reduce) {
+  .app-shell,
+  .app-shell::before,
+  .welcome-brand-row,
+  #page-title,
+  .summary,
+  .welcome-cta,
+  .capability-card,
+  .cta-arrow {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ── 暗色主题 ── */
+[data-theme='dark'] .app-shell {
+  background:
+    radial-gradient(circle at top left, rgba(15, 118, 110, 0.2), transparent 34rem),
+    linear-gradient(135deg, #0d0d1a 0%, #141a26 48%, #0d1a17 100%);
+}
+
+[data-theme='dark'] #page-title,
+[data-theme='dark'] .capability-title {
+  color: #e5e7eb;
+}
+
+[data-theme='dark'] .eyebrow {
+  color: #5eead4;
+}
+
+[data-theme='dark'] .summary,
+[data-theme='dark'] .capability-desc {
+  color: #9ca3af;
+}
+
+[data-theme='dark'] .capability-card {
+  background: rgba(26, 26, 46, 0.72);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+[data-theme='dark'] .capability-icon {
+  background: rgba(94, 234, 212, 0.12);
+  color: #5eead4;
 }
 
 /* ── HomePage ── */
@@ -225,15 +382,34 @@ select {
 }
 
 /* ── Responsive ── */
-@media (max-width: 720px) {
-  .app-shell {
-    padding: 20px;
-    place-items: stretch;
+@media (max-width: 960px) {
+  .welcome-container {
+    grid-template-columns: 1fr;
+    gap: 44px;
   }
 
-  .workspace-panel {
-    width: 100%;
-    padding: 32px 24px;
+  .welcome-intro {
+    align-items: center;
+    text-align: center;
+  }
+
+  .summary {
+    max-width: 540px;
+  }
+}
+
+@media (max-width: 720px) {
+  .app-shell {
+    padding: 40px 20px;
+    place-items: center;
+  }
+
+  #page-title {
+    font-size: clamp(32px, 8vw, 44px);
+  }
+
+  .capability-showcase {
+    grid-template-columns: 1fr;
   }
 }
 
