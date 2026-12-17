@@ -7,7 +7,7 @@ import { BusinessException } from '../exceptions/business.exception';
  * {
  *   "rateLimitPerMinute": 60,          // 每 IP 每分钟最大请求数，缺省不限
  *   "allowedIps": ["1.2.3.4", "10.0.0.0/8"], // IP 白名单（精确或 IPv4 CIDR），非空时白名单外 403
- *   "allowedOrigins": ["https://a.com", "https://*.example.com"] // Origin 白名单，非空时域外 403
+ *   "allowedOrigins": ["https://a.com", "https://*.example.com", "*"] // Origin 白名单，非空时域外 403；"*" 放行任意来源
  * }
  */
 export interface ChannelAccessConfig {
@@ -147,6 +147,8 @@ export class ChannelAccessGuard {
 
   private static isOriginAllowed(origin: string, allowedOrigins: string[]): boolean {
     return allowedOrigins.some((rule) => {
+      // "*" 表示允许任意来源（发布渠道默认值，见 createDefaultWebConfig）。
+      if (rule === '*') return true;
       if (rule === origin) return true;
 
       // https://*.example.com → 通配任意一级/多级子域，且 scheme 必须与规则一致。

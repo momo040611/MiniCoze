@@ -71,6 +71,12 @@ describe('ChannelAccessGuard', () => {
     it('缺 Origin 拒绝', () => {
       expect(() => enforce(config, {})).toThrow(BusinessException);
     });
+
+    it('"*" 放行任意来源（WEB 渠道默认值）', () => {
+      const allowAll: ChannelAccessConfig = { allowedOrigins: ['*'] };
+      expect(() => enforce(allowAll, { origin: 'https://任意域名.com' })).not.toThrow();
+      expect(() => enforce(allowAll, { origin: 'http://localhost:5173' })).not.toThrow();
+    });
   });
 
   describe('限流', () => {
