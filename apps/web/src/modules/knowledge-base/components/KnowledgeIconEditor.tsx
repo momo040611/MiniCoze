@@ -49,7 +49,7 @@ function KnowledgeIconEditor({ value, onChange }: KnowledgeIconEditorProps) {
           value={value.icon ?? ''}
           onChange={(event) => onChange({ ...value, icon: event.target.value, iconType: 'emoji' })}
         />
-        <Space wrap>
+        <Space wrap className={styles.iconEditorControlsButtons}>
           <Button icon={<UploadOutlined />} onClick={() => inputRef.current?.click()}>
             上传图片
           </Button>
@@ -62,9 +62,11 @@ function KnowledgeIconEditor({ value, onChange }: KnowledgeIconEditorProps) {
         </Space>
         <input
           ref={inputRef}
-          hidden
+          className={styles.iconFileInput}
           type="file"
           accept="image/*"
+          tabIndex={-1}
+          aria-hidden="true"
           onChange={(event) => {
             void handleImageChange(event.target.files?.[0]);
             event.currentTarget.value = '';

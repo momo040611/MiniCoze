@@ -12,6 +12,14 @@ export interface ParsedDocument {
   parser: 'plain-text' | 'pdf' | 'docx' | 'spreadsheet';
 }
 
+/** 表格知识库结构化表：每个工作表一条记录。 */
+export interface StructuredTable {
+  worksheet: string;
+  headers: string[];
+  rows: string[][];
+  rowCount: number;
+}
+
 // pdf-parse v2 为纯 ESM 包且未捆绑类型，这里声明用到的最小 API 面。
 interface PdfPageText {
   text?: string;
@@ -33,6 +41,10 @@ interface XlsxModule {
   };
   utils: {
     sheet_to_csv(sheet: Record<string, unknown>, options?: { blankrows?: boolean }): string;
+    sheet_to_json(
+      sheet: Record<string, unknown>,
+      options?: { header?: 1; blankrows?: boolean; defval?: string },
+    ): unknown[][];
   };
 }
 
@@ -69,6 +81,67 @@ export class DocumentParserService {
       ErrorCode.KnowledgeFileTypeUnsupported,
       HttpStatus.BAD_REQUEST,
     );
+  }
+
+  /**
+   * 表格知识库：把每个工作表解析为 { worksheet, headers, rows } 结构，供精确行匹配检索。
+   * 首行作为表头；空表头回填为「列N」；所有单元格规整为字符串。
+   */
+  parseSpreadsheetTables(buffer: Buffer): StructuredTable[] {
+    try {
+      const XLSX = require('xlsx') as XlsxModule;
+      const workbook = XLSX.read(buffer, { type: 'buffer' });
+      const tables: StructuredTable[] = [];
+
+      for (const sheetName of workbook.SheetNames) {
+        const sheet = workbook.Sheets[sheetName];
+        if (!sheet) continue;
+        const matrix = XLSX.utils.sheet_to_json(sheet, {
+          header: 1,
+          blankrows: false,
+          defval: '',
+        }) as unknown[][];
+        const normalized = matrix
+          .map((row) => (Array.isArray(row) ? row.map((cell) => this.cellToString(cell)) : []))
+          .filter((row) => row.some((cell) => cell.length > 0));
+        if (normalized.length === 0) continue;
+
+        const width = normalized.reduce((max, row) => Math.max(max, row.length), 0);
+        const headerRow = normalized[0];
+        const headers = Array.from({ length: width }, (_, i) => {
+          const value = (headerRow[i] ?? '').trim();
+          return value || `列${i + 1}`;
+        });
+        const rows = normalized.slice(1).map((row) =>
+          Array.from({ length: width }, (_, i) => row[i] ?? ''),
+        );
+        if (rows.length === 0) continue;
+
+        tables.push({
+          worksheet: sheetName,
+          headers,
+          rows,
+          rowCount: rows.length,
+        });
+      }
+
+      return tables;
+    } catch (error) {
+      this.logger.warn(
+        `表格结构化解析失败: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      throw new BusinessException(
+        '表格解析失败，文件可能损坏',
+        ErrorCode.KnowledgeFileTypeUnsupported,
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+  }
+
+  private cellToString(cell: unknown): string {
+    if (cell === null || cell === undefined) return '';
+    if (cell instanceof Date) return cell.toISOString();
+    return String(cell).trim();
   }
 
   /** .doc（旧版二进制 Word）与 .ppt 明确不支持，给出可操作的提示。 */

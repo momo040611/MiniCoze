@@ -7,14 +7,34 @@ import {
   DocumentStatus,
   knowledgeApi,
   type KnowledgeBase,
+  type KnowledgeBaseType,
   type ParseConfig,
   type UploadStatus,
 } from '../../../api/knowledge-base';
 import styles from './KnowledgeUploadModal.module.css';
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
-// 与后端 DocumentParserService 支持的解析格式对齐。
-const ACCEPTED_EXTENSIONS = new Set(['txt', 'md', 'markdown', 'pdf', 'docx', 'xlsx', 'xls', 'csv']);
+// 与后端 KnowledgeDocumentService 按知识库类型的扩展名校验对齐。
+const ACCEPTED_EXTENSIONS: Record<KnowledgeBaseType, Set<string>> = {
+  TEXT: new Set(['txt', 'md', 'markdown', 'pdf', 'docx', 'xlsx', 'xls', 'csv']),
+  TABLE: new Set(['xlsx', 'xls', 'csv']),
+  IMAGE: new Set(['png', 'jpg', 'jpeg', 'webp', 'gif']),
+};
+const ACCEPT_TEXT: Record<KnowledgeBaseType, string> = {
+  TEXT: 'TXT / Markdown / PDF / docx / xlsx / csv',
+  TABLE: 'XLSX / XLS / CSV',
+  IMAGE: 'PNG / JPG / JPEG / WEBP / GIF',
+};
+const ACCEPT_ATTR: Record<KnowledgeBaseType, string> = {
+  TEXT: '.txt,.md,.markdown,.pdf,.docx,.xlsx,.xls,.csv',
+  TABLE: '.xlsx,.xls,.csv',
+  IMAGE: '.png,.jpg,.jpeg,.webp,.gif',
+};
+const TYPE_HINT: Record<KnowledgeBaseType, string> = {
+  TEXT: '文本知识库',
+  TABLE: '表格知识库',
+  IMAGE: '照片知识库',
+};
 
 type UploadQueueItem = {
   id: string;
@@ -47,10 +67,10 @@ function getExtension(fileName: string) {
   return fileName.split('.').pop()?.toLowerCase() ?? '';
 }
 
-function isValidFile(file: File) {
+function isValidFile(file: File, kbType: KnowledgeBaseType) {
   const extension = getExtension(file.name);
-  if (!ACCEPTED_EXTENSIONS.has(extension)) {
-    return `不支持 ${extension || 'unknown'} 文件类型`;
+  if (!ACCEPTED_EXTENSIONS[kbType].has(extension)) {
+    return `${TYPE_HINT[kbType]}不支持 ${extension || 'unknown'} 文件类型`;
   }
   if (file.size > MAX_FILE_SIZE) {
     return '文件大小不能超过 50MB';
@@ -162,14 +182,20 @@ function KnowledgeUploadModal({
     timersRef.current.set(item.id, timer);
   };
 
+  const activeKbType: KnowledgeBaseType =
+    knowledgeBases.find((item) => item.id === knowledgeBaseId)?.kbType ?? 'TEXT';
+
   const addFiles = (files: File[]) => {
     if (!knowledgeBaseId) {
       message.warning('请先选择目标知识库');
       return;
     }
 
+    const targetKbType: KnowledgeBaseType =
+      knowledgeBases.find((item) => item.id === knowledgeBaseId)?.kbType ?? 'TEXT';
+
     files.forEach((file) => {
-      const invalidReason = isValidFile(file);
+      const invalidReason = isValidFile(file, targetKbType);
       const item: UploadQueueItem = {
         id: uid(),
         file,
@@ -272,14 +298,14 @@ function KnowledgeUploadModal({
         <div>
           <InboxOutlined style={{ fontSize: 30, color: '#1677ff', marginBottom: 10 }} />
           <strong>拖拽文件到此处，或点击选择文件</strong>
-          <span>支持 TXT / Markdown / PDF / docx / xlsx，单文件最大 50MB</span>
+          <span>支持 {ACCEPT_TEXT[activeKbType]}，单文件最大 50MB</span>
         </div>
         <input
           ref={inputRef}
           hidden
           multiple
           type="file"
-          accept=".txt,.md,.markdown,.pdf,.docx,.xlsx,.xls,.csv"
+          accept={ACCEPT_ATTR[activeKbType]}
           onChange={(event) => {
             addFiles(Array.from(event.target.files ?? []));
             event.currentTarget.value = '';

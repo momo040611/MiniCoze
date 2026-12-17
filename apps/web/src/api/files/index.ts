@@ -34,6 +34,24 @@ export async function uploadChatAttachment(file: File, workspaceId: string) {
   return res.data;
 }
 
+/** 上传 Agent 头像，返回可直接用于 <img src> 的公开文件 URL */
+export async function uploadAgentAvatar(file: File, workspaceId: string): Promise<string | null> {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('purpose', 'AGENT_AVATAR');
+  formData.append('workspaceId', workspaceId);
+
+  const res = await http.request<ApiEnvelope<UploadedFileAsset>>(
+    'files/upload',
+    {
+      method: 'POST',
+      body: formData,
+    },
+  );
+
+  return res.data.url;
+}
+
 export async function getFileObjectUrl(fileId: string): Promise<string> {
   const token = getAuthToken();
   const response = await fetch(

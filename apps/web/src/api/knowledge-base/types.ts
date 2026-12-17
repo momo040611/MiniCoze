@@ -69,6 +69,7 @@ export enum MetadataFieldType {
 }
 
 export type KnowledgeSourceType = 'local_file' | 'text' | 'url' | 'notion' | 'api_source';
+export type KnowledgeBaseType = 'TEXT' | 'TABLE' | 'IMAGE';
 export type KnowledgeIconType = 'emoji' | 'image';
 
 export type ChunkMetadata = Record<string, string | number | boolean>;
@@ -115,6 +116,7 @@ export type KnowledgeBase = {
   iconType?: KnowledgeIconType;
   iconImageUrl?: string;
   status: KnowledgeStatus;
+  kbType: KnowledgeBaseType;
   sourceType: KnowledgeSourceType;
   documentCount: number;
   chunkCount: number;
@@ -133,6 +135,8 @@ export type KnowledgeBase = {
 export type KnowledgeDocument = {
   id: string;
   knowledgeBaseId: string;
+  fileId?: string;
+  fileUrl?: string;
   fileName: string;
   fileType: string;
   fileSize: number;
@@ -246,6 +250,7 @@ export type CreateKnowledgeBasePayload = {
   icon?: string;
   iconType?: KnowledgeIconType;
   iconImageUrl?: string;
+  kbType?: KnowledgeBaseType;
   sourceType: KnowledgeSourceType;
   indexMode: IndexMode;
   chunkConfig: ChunkConfig;

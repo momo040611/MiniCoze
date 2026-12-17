@@ -7,6 +7,7 @@ import {
   knowledgeApi,
   RetrievalMode,
   type CreateKnowledgeBasePayload,
+  type KnowledgeBaseType,
   type KnowledgeSourceType,
 } from '../../../api/knowledge-base';
 import { KbPageHeader } from '../components/KbPageHeader';
@@ -16,11 +17,27 @@ import styles from './document.module.css';
 
 type FormValues = CreateKnowledgeBasePayload;
 
+const KB_TYPE_HINT: Record<KnowledgeBaseType, { title: string; desc: string }> = {
+  TEXT: {
+    title: '文本知识库',
+    desc: '上传 PDF / Word / Markdown / TXT 等文档，解析成文本后切分、向量化，适合问答与语义检索。',
+  },
+  TABLE: {
+    title: '表格知识库',
+    desc: '上传 Excel / CSV，除了向量检索，还会保留结构化行数据，支持按单元格内容精准匹配。',
+  },
+  IMAGE: {
+    title: '照片知识库',
+    desc: '上传图片后由视觉模型生成中文描述，再走文本向量检索，可回答图中文字、图表与场景问题。',
+  },
+};
+
 const defaultValues: FormValues = {
   name: '',
   description: '',
   icon: '📘',
   iconType: 'emoji',
+  kbType: 'TEXT',
   sourceType: 'local_file',
   indexMode: IndexMode.HighQuality,
   chunkConfig: {
@@ -49,6 +66,7 @@ function KnowledgeCreate() {
   const icon = Form.useWatch('icon', form);
   const iconType = Form.useWatch('iconType', form);
   const iconImageUrl = Form.useWatch('iconImageUrl', form);
+  const kbType = Form.useWatch('kbType', form) as KnowledgeBaseType | undefined;
 
   const handleFinish = async (values: FormValues) => {
     await knowledgeApi.createKnowledgeBase(values);
@@ -108,6 +126,26 @@ function KnowledgeCreate() {
                   <Input.TextArea rows={3} placeholder="用于描述该知识库的业务范围和使用场景" />
                 </Form.Item>
               </div>
+            </div>
+
+            <h2 className={styles.sectionTitle}>知识库类型</h2>
+            <Form.Item name="kbType" className={styles.kbTypeFormItem}>
+              <Radio.Group className={styles.kbTypeRadio}>
+                <Radio.Button value={'TEXT' satisfies KnowledgeBaseType}>文本知识库</Radio.Button>
+                <Radio.Button value={'TABLE' satisfies KnowledgeBaseType}>表格知识库</Radio.Button>
+                <Radio.Button value={'IMAGE' satisfies KnowledgeBaseType}>照片知识库</Radio.Button>
+              </Radio.Group>
+            </Form.Item>
+            <div className={styles.kbTypeHint}>
+              {(['TEXT', 'TABLE', 'IMAGE'] as KnowledgeBaseType[]).map((type) => (
+                <div
+                  key={type}
+                  className={`${styles.kbTypeHintCard} ${(kbType ?? 'TEXT') === type ? styles.kbTypeHintActive : ''}`}
+                >
+                  <div className={styles.kbTypeHintTitle}>{KB_TYPE_HINT[type].title}</div>
+                  <div className={styles.kbTypeHintDesc}>{KB_TYPE_HINT[type].desc}</div>
+                </div>
+              ))}
             </div>
 
             <h2 className={styles.sectionTitle}>数据来源</h2>

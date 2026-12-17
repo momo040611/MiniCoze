@@ -58,6 +58,8 @@ export class FileService {
     'text/plain',
     'text/markdown',
     'text/x-markdown',
+    'text/csv',
+    'application/csv',
     'application/msword',
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     'application/vnd.ms-excel',
@@ -388,7 +390,11 @@ export class FileService {
       return this.imageMimeTypes;
     }
 
-    if (this.attachmentPurposes.has(purpose)) {
+    if (
+      this.attachmentPurposes.has(purpose) ||
+      purpose === FilePurpose.KNOWLEDGE_DOCUMENT
+    ) {
+      // 知识库文档按 KB 类型在入库时校验扩展名，这里放开图片以便照片知识库上传。
       return new Set([...this.imageMimeTypes, ...this.documentMimeTypes]);
     }
 

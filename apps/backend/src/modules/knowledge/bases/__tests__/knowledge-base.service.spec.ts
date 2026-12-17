@@ -17,6 +17,7 @@ const buildKb = (overrides: Partial<Record<string, unknown>> = {}) => ({
   creatorId: 'u1',
   name: 'KB',
   description: null,
+  kbType: 'TEXT',
   status: 'ACTIVE',
   createdAt: new Date('2026-05-28T00:00:00Z'),
   updatedAt: new Date('2026-05-28T00:00:00Z'),
@@ -70,9 +71,28 @@ describe('KnowledgeBaseService', () => {
       data: expect.objectContaining({
         workspaceId: 'ws1',
         name: 'KB',
+        kbType: 'TEXT',
       }),
     });
     expect(out.id).toBe('kb1');
+    expect(out.kbType).toBe('TEXT');
+  });
+
+  it('create: 指定 kbType=TABLE → 写入并回显类型', async () => {
+    prisma.knowledgeBase.create.mockResolvedValueOnce(
+      buildKb({ kbType: 'TABLE' }),
+    );
+
+    const out = await service.create('u1', {
+      workspaceId: 'ws1',
+      name: 'KB',
+      kbType: 'TABLE' as never,
+    });
+
+    expect(prisma.knowledgeBase.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ kbType: 'TABLE' }),
+    });
+    expect(out.kbType).toBe('TABLE');
   });
 
   it('create: 非成员 → 抛 Forbidden', async () => {

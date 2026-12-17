@@ -1,8 +1,9 @@
-import { DeleteOutlined, EditOutlined } from '@ant-design/icons';
-import { Button, Card, Space, Tag } from 'antd';
+import { DeleteOutlined, DragOutlined, EditOutlined, EllipsisOutlined } from '@ant-design/icons';
+import { Button, Card, Dropdown, Tag } from 'antd';
 import { useRef, useState } from 'react';
-import type { KnowledgeBase } from '../../../api/knowledge-base';
+import { type KnowledgeBase, type KnowledgeBaseType } from '../../../api/knowledge-base';
 import { KnowledgeIcon } from './KnowledgeIcon';
+import { KnowledgeTypeTag } from './KnowledgeTypeTag';
 import { indexModeText, retrievalModeText } from './labels';
 import { StatusBadge } from './StatusBadge';
 import styles from '../document/document.module.css';
@@ -19,12 +20,30 @@ function formatTime(value: string) {
   return new Date(value).toLocaleString('zh-CN', { hour12: false });
 }
 
-const indexStatusText = {
-  not_started: '未索引',
-  indexing: '索引中',
-  ready: '索引就绪',
-  failed: '索引失败',
-};
+/** 按知识库类型把同一组计数字段翻译成对应语义标签（不新增后端字段） */
+function getTypeMetrics(item: KnowledgeBase): Array<{ label: string; value: number }> {
+  const type: KnowledgeBaseType = item.kbType ?? 'TEXT';
+  const vectors = item.vectorCount ?? item.chunkCount;
+  if (type === 'TABLE') {
+    return [
+      { label: '数据表', value: item.documentCount },
+      { label: '分段', value: item.chunkCount },
+      { label: '向量', value: vectors },
+    ];
+  }
+  if (type === 'IMAGE') {
+    return [
+      { label: '图片', value: item.documentCount },
+      { label: '描述片段', value: item.chunkCount },
+      { label: '向量', value: vectors },
+    ];
+  }
+  return [
+    { label: '文档', value: item.documentCount },
+    { label: '分段', value: item.chunkCount },
+    { label: '向量', value: vectors },
+  ];
+}
 
 function DraggableKnowledgeCardGrid({
   items,
@@ -57,9 +76,10 @@ function DraggableKnowledgeCardGrid({
 
   return (
     <div className={styles.grid}>
-      {items.map((item) => (
+      {items.map((item, index) => (
         <Card
           className={`${styles.kbCard} ${draggingId === item.id ? styles.draggingCard : ''} ${overId === item.id ? styles.dropTarget : ''}`}
+          style={{ animationDelay: `${0.26 + index * 0.06}s` }}
           draggable
           key={item.id}
           onClick={() => {
@@ -88,57 +108,50 @@ function DraggableKnowledgeCardGrid({
             suppressNextClick();
           }}
         >
+          <DragOutlined className={styles.dragHandle} aria-label="拖拽排序" />
           <div className={styles.cardHead}>
             <KnowledgeIcon value={item} />
-            <div>
+            <div className={styles.cardHeading}>
               <h2 className={styles.cardTitle}>{item.name}</h2>
-              <StatusBadge status={item.status} />
+              <div className={styles.cardBadges}>
+                <KnowledgeTypeTag type={item.kbType ?? 'TEXT'} compact />
+                <StatusBadge status={item.status} compact />
+              </div>
             </div>
           </div>
           <p className={styles.cardDesc}>{item.description}</p>
           <div className={styles.metrics}>
-            <div className={styles.metric}>
-              <span>文档数</span>
-              <strong>{item.documentCount}</strong>
-            </div>
-            <div className={styles.metric}>
-              <span>分段数</span>
-              <strong>{item.chunkCount}</strong>
-            </div>
-          </div>
-          <div className={styles.qualityLine}>
-            <div className={styles.qualityItem}>
-              向量数
-              <strong>{item.vectorCount ?? item.chunkCount}</strong>
-            </div>
-            <div className={styles.qualityItem}>
-              索引状态
-              <strong>{indexStatusText[item.indexStatus ?? 'ready']}</strong>
-            </div>
-            <div className={styles.qualityItem}>
-              Owner
-              <strong>{item.owner ?? 'MiniCoze'}</strong>
-            </div>
+            {getTypeMetrics(item).map((metric) => (
+              <div className={styles.metric} key={metric.label}>
+                <span>{metric.label}</span>
+                <strong>{metric.value}</strong>
+              </div>
+            ))}
           </div>
           <div className={styles.metaLine}>
-            <Tag>{item.embeddingConfig.embeddingModel}</Tag>
             <Tag color="blue">{retrievalModeText[item.retrievalConfig.retrievalMode]}</Tag>
             <Tag>{indexModeText[item.indexMode]}</Tag>
             {item.tags?.map((tag) => <Tag key={tag}>{tag}</Tag>)}
           </div>
-          <div className={styles.metaLine}>
-            <span>更新时间 {formatTime(item.updatedAt)}</span>
-          </div>
-          <div className={styles.cardActions} onClick={(event) => event.stopPropagation()}>
-            <Space>
-              <Button onClick={() => onOpen(item)}>进入详情</Button>
-              <Button icon={<EditOutlined />} onClick={() => onEdit(item)}>
-                编辑
+          <div className={styles.cardFoot}>
+            <span className={styles.footTime}>更新 {formatTime(item.updatedAt)}</span>
+            <div className={styles.cardActions} onClick={(event) => event.stopPropagation()}>
+              <Button type="link" className={styles.openLink} onClick={() => onOpen(item)}>
+                进入详情 →
               </Button>
-              <Button danger icon={<DeleteOutlined />} onClick={() => onDelete(item)}>
-                删除
-              </Button>
-            </Space>
+              <Dropdown
+                trigger={['click']}
+                menu={{
+                  items: [
+                    { key: 'edit', icon: <EditOutlined />, label: '编辑', onClick: () => onEdit(item) },
+                    { type: 'divider' },
+                    { key: 'delete', icon: <DeleteOutlined />, label: '删除', danger: true, onClick: () => onDelete(item) },
+                  ],
+                }}
+              >
+                <Button type="text" icon={<EllipsisOutlined />} aria-label="更多操作" />
+              </Dropdown>
+            </div>
           </div>
         </Card>
       ))}

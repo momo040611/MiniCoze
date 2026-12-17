@@ -7,6 +7,7 @@ import {
   type ChunkConfig,
   type ChunkMetadata,
   type KnowledgeBase,
+  type KnowledgeBaseType,
   type KnowledgeChunk,
   type KnowledgeDocument,
   type ParseConfig,
@@ -38,6 +39,7 @@ export type KnowledgeBaseDto = {
   creatorId?: string;
   name?: string;
   description?: string | null;
+  kbType?: string;
   enabled?: boolean;
   createdAt?: string;
   updatedAt?: string;
@@ -48,6 +50,7 @@ export type KnowledgeDocumentDto = {
   knowledgeBaseId?: string;
   baseId?: string;
   fileId?: string;
+  fileUrl?: string;
   fileName?: string;
   filename?: string;
   name?: string;
@@ -59,6 +62,7 @@ export type KnowledgeDocumentDto = {
   size?: number;
   status?: string;
   chunkCount?: number;
+  totalChunks?: number;
   chunks?: unknown[];
   parserVersion?: string;
   errorMessage?: string | null;
@@ -157,6 +161,10 @@ const defaultParseConfig: ParseConfig = {
   chunkOverlap: 100,
   autoVectorize: true,
 };
+
+export function normalizeKbType(value: unknown): KnowledgeBaseType {
+  return value === 'TABLE' || value === 'IMAGE' ? value : 'TEXT';
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -297,6 +305,7 @@ export function mapKnowledgeBaseDtoToViewModel(
     iconType: overrides.iconType,
     iconImageUrl: overrides.iconImageUrl,
     status: enabled ? KnowledgeStatus.Active : KnowledgeStatus.Disabled,
+    kbType: overrides.kbType ?? normalizeKbType(dto.kbType),
     sourceType: overrides.sourceType ?? 'local_file',
     documentCount: options.documentCount ?? overrides.documentCount ?? 0,
     chunkCount: options.chunkCount ?? overrides.chunkCount ?? 0,
@@ -335,11 +344,13 @@ export function mapKnowledgeDocumentDtoToViewModel(
   return {
     id: dto.id ?? dto.fileId ?? fileName,
     knowledgeBaseId: dto.knowledgeBaseId ?? dto.baseId ?? knowledgeBaseId,
+    fileId: dto.fileId,
+    fileUrl: dto.fileUrl,
     fileName,
     fileType: inferFileType(fileName, explicitType),
     fileSize: dto.fileSize ?? dto.size ?? 0,
     status: mapDocumentStatus(dto.status),
-    chunkCount: dto.chunkCount ?? dto.chunks?.length ?? 0,
+    chunkCount: dto.chunkCount ?? dto.totalChunks ?? dto.chunks?.length ?? 0,
     parserVersion: dto.parserVersion ?? 'knowledge-v1',
     errorMessage: dto.errorMessage ?? undefined,
     lastParsedAt: normalizeDateTime(dto.lastParsedAt ?? dto.updatedAt ?? dto.createdAt),

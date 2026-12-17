@@ -7,6 +7,15 @@ export class UploadedDocumentDto {
   @ApiProperty()
   knowledgeBaseId!: string;
 
+  @ApiProperty({ description: '关联 FileAsset.id，照片知识库用于拉取原图内容' })
+  fileId!: string;
+
+  @ApiProperty({ description: '文件内容访问地址，私有文件需登录态读取' })
+  fileUrl!: string;
+
+  @ApiProperty({ description: '文件 MIME 类型，用于前端判断图片缩略图' })
+  mimeType!: string;
+
   @ApiProperty()
   originalName!: string;
 

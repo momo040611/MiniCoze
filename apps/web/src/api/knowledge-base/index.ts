@@ -344,14 +344,15 @@ async function createKnowledgeBase(payload: CreateKnowledgeBasePayload) {
   }
 
   const workspaceId = await getCurrentWorkspaceId();
-  const response = await http.post<ApiEnvelope<KnowledgeBaseDto>, { workspaceId: string; name: string; description: string }>(
-    'knowledge/bases',
-    {
-      workspaceId,
-      name: payload.name,
-      description: payload.description,
-    },
-  );
+  const response = await http.post<
+    ApiEnvelope<KnowledgeBaseDto>,
+    { workspaceId: string; name: string; description: string; kbType: string }
+  >('knowledge/bases', {
+    workspaceId,
+    name: payload.name,
+    description: payload.description,
+    kbType: payload.kbType ?? 'TEXT',
+  });
   const dto = unwrap(response);
   mergeBaseOverride(dto.id, pickBaseOverride(payload));
 

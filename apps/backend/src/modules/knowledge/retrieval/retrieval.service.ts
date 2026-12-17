@@ -1,11 +1,12 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
-import { KnowledgeBaseStatus, Prisma } from '@prisma/client';
+import { KnowledgeBaseStatus, KnowledgeBaseType, Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { ErrorCode } from '../../../common/constants/error-code';
 import { BusinessException } from '../../../common/exceptions/business.exception';
 import { PrismaService } from '../../../database/prisma.service';
 import { KnowledgeBaseService } from '../bases/knowledge-base.service';
 import { EMBEDDER_TOKEN, type Embedder } from '../embedding/embedder.interface';
+import { matchTableRows, type TableSearchRecord } from './table-retrieval.util';
 
 /** 既能接 PrismaService，也能接事务里的 tx 参数。 */
 export type PrismaRawExecutor = PrismaService | Prisma.TransactionClient;
@@ -30,6 +31,10 @@ export interface RetrievedChunk {
   index: number;
   content: string;
   score: number;
+  /** 来源文档关联的本地文件 id（照片知识库为图片 FileAsset）。 */
+  fileId?: string;
+  /** 来源知识库类型，供运行时判断检索结果能否作为图生图参考图。 */
+  kbType?: KnowledgeBaseType;
 }
 
 export interface ReindexResult {
@@ -47,6 +52,8 @@ type RawSearchRow = {
   index: number;
   documentName: string;
   score: number;
+  fileId: string;
+  kbType: KnowledgeBaseType;
 };
 
 /** 把 number[] 转成 pgvector 字面量（如 `[0.1,0.2,0.3]`）。 */
@@ -159,6 +166,7 @@ export class RetrievalService {
     }
 
     // 鉴权 + 状态校验：任一失败即抛出。
+    const tableKbIds: string[] = [];
     for (const kbId of input.knowledgeBaseIds) {
       const kb = await this.knowledgeBaseService.findOneForUser(userId, kbId);
       if (kb.status !== KnowledgeBaseStatus.ACTIVE) {
@@ -167,6 +175,9 @@ export class RetrievalService {
           ErrorCode.KnowledgeBaseInvalidStatus,
           HttpStatus.BAD_REQUEST,
         );
+      }
+      if (kb.kbType === KnowledgeBaseType.TABLE) {
+        tableKbIds.push(kbId);
       }
     }
 
@@ -195,6 +206,8 @@ export class RetrievalService {
           c."documentId"       AS "documentId",
           c."index"            AS "index",
           d."name"             AS "documentName",
+          d."fileId"           AS "fileId",
+          kb."kbType"          AS "kbType",
           1 - (v."vector" <=> ${queryLiteral}::vector) AS "score"
         FROM "KnowledgeChunkVector" v
         JOIN "KnowledgeChunk" c    ON v."chunkId" = c."id"
@@ -216,7 +229,7 @@ export class RetrievalService {
       );
     }
 
-    return rows.map((row) => ({
+    const vectorResults: RetrievedChunk[] = rows.map((row) => ({
       chunkId: row.id,
       knowledgeBaseId: row.knowledgeBaseId,
       documentId: row.documentId,
@@ -224,7 +237,63 @@ export class RetrievalService {
       index: row.index,
       content: row.content,
       score: typeof row.score === 'number' ? row.score : Number(row.score),
+      fileId: row.fileId,
+      kbType: row.kbType,
     }));
+
+    // 表格知识库额外走结构化行匹配通道，与向量结果按 chunkId 合并去重。
+    const tableResults = await this.searchTableRows(
+      input.query,
+      tableKbIds,
+      input.minScore,
+    );
+    if (tableResults.length === 0) return vectorResults;
+
+    const merged = new Map<string, RetrievedChunk>();
+    for (const item of vectorResults) merged.set(item.chunkId, item);
+    for (const item of tableResults) {
+      const existing = merged.get(item.chunkId);
+      if (!existing || item.score > existing.score) merged.set(item.chunkId, item);
+    }
+    return Array.from(merged.values())
+      .sort((a, b) => b.score - a.score)
+      .slice(0, input.topK);
+  }
+
+  private async searchTableRows(
+    query: string,
+    tableKbIds: string[],
+    minScore: number,
+  ): Promise<RetrievedChunk[]> {
+    if (tableKbIds.length === 0) return [];
+    try {
+      const tables = (await this.prisma.knowledgeTable.findMany({
+        where: { knowledgeBaseId: { in: tableKbIds } },
+        select: {
+          id: true,
+          knowledgeBaseId: true,
+          documentId: true,
+          worksheet: true,
+          headers: true,
+          rows: true,
+          document: { select: { name: true } },
+        },
+      })) as TableSearchRecord[];
+      if (tables.length === 0) return [];
+      // 表格匹配的门槛比向量分数略低，避免向量阈值偏高时丢掉精确行。
+      return tableKbIds.flatMap((kbId) =>
+        matchTableRows(
+          query,
+          tables.filter((t) => t.knowledgeBaseId === kbId),
+          { knowledgeBaseId: kbId, minScore: Math.min(minScore, 0.3) },
+        ),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `table retrieval failed, fallback to vector results: ${(error as Error).message}`,
+      );
+      return [];
+    }
   }
 
   /**

@@ -1,4 +1,4 @@
-import type { KnowledgeBase } from '../../../api/knowledge-base';
+import type { KnowledgeBase, KnowledgeBaseType } from '../../../api/knowledge-base';
 import {
   ChunkMode,
   IndexMode,
@@ -16,18 +16,24 @@ export interface BackendKnowledgeBase {
   creatorId: string;
   name: string;
   description: string | null;
+  kbType?: KnowledgeBaseType;
   enabled: boolean;
   createdAt: string;
   updatedAt: string;
 }
 
 /** 将后端 DTO 映射为前端 KnowledgeBase 类型 */
+export function kbTypeLabel(kbType: KnowledgeBaseType): string {
+  return kbType === 'TABLE' ? '表格知识库' : kbType === 'IMAGE' ? '照片知识库' : '文本知识库';
+}
+
 export function mapBackendKnowledgeBase(item: BackendKnowledgeBase): KnowledgeBase {
   return {
     id: item.id,
     name: item.name,
     description: item.description ?? '',
     status: item.enabled ? KnowledgeStatus.Active : KnowledgeStatus.Disabled,
+    kbType: item.kbType ?? 'TEXT',
     sourceType: 'local_file',
     documentCount: 0,
     chunkCount: 0,

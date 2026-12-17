@@ -144,6 +144,7 @@ function createSeedStore(): KnowledgeStore {
         icon: '📘',
         iconType: 'emoji',
         status: KnowledgeStatus.Active,
+        kbType: 'TEXT',
         sourceType: 'local_file',
         documentCount: 1,
         chunkCount: chunks.length,
@@ -314,6 +315,7 @@ export const knowledgeMock = {
       const base: KnowledgeBase = {
         id: uid('kb'),
         ...payload,
+        kbType: payload.kbType ?? 'TEXT',
         icon: payload.icon ?? '📘',
         iconType: payload.iconImageUrl ? 'image' : (payload.iconType ?? 'emoji'),
       status: KnowledgeStatus.Active,

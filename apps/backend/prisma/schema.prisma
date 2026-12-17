@@ -252,6 +252,12 @@ enum KnowledgeBaseStatus {
   ARCHIVED
 }
 
+enum KnowledgeBaseType {
+  TEXT
+  TABLE
+  IMAGE
+}
+
 enum KnowledgeDocumentStatus {
   UPLOADED
   PROCESSING
@@ -417,11 +423,29 @@ model Agent {
   pluginBindings        AgentPluginBinding[]
   pluginInvocations     PluginInvocation[]
   knowledgeBaseBindings KnowledgeBaseAgentBinding[]
+  variables             AgentVariable[]
 
   @@index([workspaceId])
   @@index([creatorId])
   @@index([workspaceModelId])
   @@index([workspaceId, status])
+}
+
+model AgentVariable {
+  id           String   @id @default(cuid())
+  agentId      String
+  name         String
+  type         String   @default("text")
+  defaultValue String?  @db.Text
+  scope        String   @default("agent")
+  description  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@unique([agentId, name])
+  @@index([agentId])
 }
 
 model AgentVersion {
@@ -791,6 +815,7 @@ model KnowledgeBase {
   creatorId   String
   name        String
   description String?             @db.Text
+  kbType      KnowledgeBaseType   @default(TEXT)
   status      KnowledgeBaseStatus @default(ACTIVE)
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
@@ -799,6 +824,7 @@ model KnowledgeBase {
   creator       User                        @relation("KnowledgeBaseCreator", fields: [creatorId], references: [id], onDelete: Restrict)
   documents     KnowledgeDocument[]
   chunks        KnowledgeChunk[]
+  tables        KnowledgeTable[]
   agentBindings KnowledgeBaseAgentBinding[]
 
   @@index([workspaceId])
@@ -828,6 +854,7 @@ model KnowledgeDocument {
   file          FileAsset        @relation(fields: [fileId], references: [id], onDelete: Restrict)
   creator       User             @relation("KnowledgeDocumentCreator", fields: [creatorId], references: [id], onDelete: Restrict)
   chunks        KnowledgeChunk[]
+  tables        KnowledgeTable[]
 
   @@unique([knowledgeBaseId, fileId])
   @@index([knowledgeBaseId])
@@ -835,6 +862,25 @@ model KnowledgeDocument {
   @@index([fileId])
   @@index([creatorId])
   @@index([status])
+}
+
+// 表格知识库的结构化表：从 xlsx/xls/csv 解析出的列头与行数据（JSON 数组）。
+model KnowledgeTable {
+  id              String   @id @default(cuid())
+  knowledgeBaseId String
+  documentId      String
+  worksheet       String
+  headers         Json
+  rows            Json
+  rowCount        Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  knowledgeBase KnowledgeBase    @relation(fields: [knowledgeBaseId], references: [id], onDelete: Cascade)
+  document      KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([knowledgeBaseId])
+  @@index([documentId])
 }
 
 model KnowledgeChunk {
@@ -934,4 +980,15 @@ model AgentRun {
   @@index([agentId, startedAt])
   @@index([workspaceId, startedAt])
   @@index([userId, startedAt])
+}
+
+/// 图生图参考图缓存：外链参考图（如 VALORANT 特工头像）一次性下载后入库，
+/// 生图时以 base64 data URL 直接发给服务商，避免服务商回源下载外链超时。
+/// url 是参考图的原始外链地址（Agent 提示词里传入的那个），主键唯一。
+model ImageReferenceCache {
+  url       String   @id
+  mimeType  String
+  data      Bytes
+  size      Int
+  createdAt DateTime @default(now())
 }

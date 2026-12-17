@@ -1,7 +1,8 @@
-import { DeleteOutlined, InfoCircleOutlined, ReloadOutlined, SearchOutlined, UploadOutlined } from '@ant-design/icons';
-import { Button, Input, Modal, Select, Space, Table, Tag, Switch, Tooltip, type TableColumnsType } from 'antd';
+import { DeleteOutlined, FileImageOutlined, InfoCircleOutlined, ReloadOutlined, SearchOutlined, UploadOutlined } from '@ant-design/icons';
+import { Button, Image, Input, Modal, Select, Space, Table, Tag, Switch, Tooltip, type TableColumnsType } from 'antd';
 import type { Key } from 'react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { getFileObjectUrl } from '../../../api/files';
 import { DocumentStatus, type KnowledgeDocument } from '../../../api/knowledge-base';
 import { StatusBadge } from '../components/StatusBadge';
 import { documentStatusText } from '../components/labels';
@@ -29,6 +30,62 @@ function formatParseConfig(document: KnowledgeDocument) {
   if (!document.parseConfig) return '-';
   const { chunkMode, chunkSize, chunkOverlap, autoVectorize } = document.parseConfig;
   return `${chunkMode} / ${chunkSize} / overlap ${chunkOverlap}${autoVectorize ? ' / 自动向量化' : ''}`;
+}
+
+const imageFileTypes = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif']);
+
+function isImageDocument(document: KnowledgeDocument) {
+  return Boolean(document.fileId && imageFileTypes.has(document.fileType.toLowerCase()));
+}
+
+function DocumentImagePreview({ document }: { document: KnowledgeDocument }) {
+  const [url, setUrl] = useState('');
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!document.fileId) return;
+    let active = true;
+    let objectUrl = '';
+    setUrl('');
+    setFailed(false);
+
+    void getFileObjectUrl(document.fileId)
+      .then((nextUrl) => {
+        objectUrl = nextUrl;
+        if (active) setUrl(nextUrl);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [document.fileId]);
+
+  if (failed) {
+    return (
+      <Tooltip title="图片内容加载失败">
+        <span style={{ display: 'inline-flex', color: '#999' }}>
+          <FileImageOutlined />
+        </span>
+      </Tooltip>
+    );
+  }
+
+  return url ? (
+    <Image
+      src={url}
+      alt={document.fileName}
+      width={44}
+      height={44}
+      style={{ objectFit: 'cover', borderRadius: 6 }}
+      preview={{ mask: '查看' }}
+    />
+  ) : (
+    <span style={{ color: '#bbb' }}>加载中</span>
+  );
 }
 
 function DocumentsTab({ knowledgeBaseId, onChanged, onViewChunks }: DocumentsTabProps) {
@@ -84,6 +141,18 @@ function DocumentsTab({ knowledgeBaseId, onChanged, onViewChunks }: DocumentsTab
   };
 
   const columns: TableColumnsType<KnowledgeDocument> = [
+    {
+      title: '预览',
+      width: 86,
+      render: (_, record) =>
+        isImageDocument(record) ? (
+          <DocumentImagePreview document={record} />
+        ) : (
+          <Tooltip title="非图片文件">
+            <span style={{ color: '#bbb' }}>—</span>
+          </Tooltip>
+        ),
+    },
     {
       title: '文件名',
       dataIndex: 'fileName',
@@ -190,7 +259,7 @@ function DocumentsTab({ knowledgeBaseId, onChanged, onViewChunks }: DocumentsTab
         dataSource={filteredDocuments}
         rowSelection={{ selectedRowKeys, onChange: setSelectedRowKeys }}
         pagination={{ pageSize: 8, showSizeChanger: false }}
-        scroll={{ x: 1500 }}
+        scroll={{ x: 1590 }}
       />
       <KnowledgeUploadModal
         open={uploadOpen}

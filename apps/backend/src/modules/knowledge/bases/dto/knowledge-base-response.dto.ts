@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { KnowledgeBaseType } from '@prisma/client';
 
 export class KnowledgeBaseResponseDto {
   @ApiProperty()
@@ -15,6 +16,9 @@ export class KnowledgeBaseResponseDto {
 
   @ApiPropertyOptional()
   description!: string | null;
+
+  @ApiProperty({ enum: KnowledgeBaseType, description: '知识库类型' })
+  kbType!: KnowledgeBaseType;
 
   @ApiProperty({ description: '是否启用（status === ACTIVE）' })
   enabled!: boolean;

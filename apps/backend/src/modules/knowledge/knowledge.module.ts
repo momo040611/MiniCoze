@@ -14,6 +14,7 @@ import { EMBEDDER_TOKEN } from './embedding/embedder.interface';
 import { KnowledgeController } from './knowledge.controller';
 import { KnowledgeService } from './knowledge.service';
 import { DocumentParserService } from './parsing/document-parser.service';
+import { ImageDescriberService } from './parsing/image-describer.service';
 import { RetrievalController } from './retrieval/retrieval.controller';
 import { RetrievalService } from './retrieval/retrieval.service';
 
@@ -33,6 +34,7 @@ import { RetrievalService } from './retrieval/retrieval.service';
     KnowledgeDocumentService,
     DocumentTaskQueue,
     DocumentParserService,
+    ImageDescriberService,
     RetrievalService,
     {
       provide: EMBEDDER_TOKEN,

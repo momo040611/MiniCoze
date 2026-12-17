@@ -5,6 +5,7 @@ import { PrismaService } from '../../../../database/prisma.service';
 import { FileService } from '../../../file/file.service';
 import { KnowledgeBaseService } from '../../bases/knowledge-base.service';
 import { DocumentParserService } from '../../parsing/document-parser.service';
+import { ImageDescriberService } from '../../parsing/image-describer.service';
 import type { Embedder } from '../../embedding/embedder.interface';
 import { RetrievalService } from '../../retrieval/retrieval.service';
 import { DocumentTaskQueue } from '../document-task-queue';
@@ -32,6 +33,7 @@ const buildKb = (overrides: Partial<Record<string, unknown>> = {}) => ({
   creatorId: 'u1',
   name: 'KB',
   description: null,
+  kbType: 'TEXT',
   status: 'ACTIVE',
   createdAt: new Date(),
   updatedAt: new Date(),
@@ -112,8 +114,10 @@ describe('KnowledgeDocumentService', () => {
     indexChunks: jest.Mock;
     indexSingleChunk: jest.Mock;
   };
+  let imageDescriber: { describeImage: jest.Mock };
   let txMock: {
     $executeRaw: jest.Mock;
+    knowledgeTable: { deleteMany: jest.Mock; create: jest.Mock };
   };
 
   const buildService = (embedder: Embedder) =>
@@ -122,6 +126,7 @@ describe('KnowledgeDocumentService', () => {
       kbService as unknown as KnowledgeBaseService,
       fileService as unknown as FileService,
       new DocumentParserService(),
+      imageDescriber as unknown as ImageDescriberService,
       queue as unknown as DocumentTaskQueue,
       embedder,
       retrievalService as unknown as RetrievalService,
@@ -133,6 +138,10 @@ describe('KnowledgeDocumentService', () => {
     queue = new FakeQueue();
     txMock = {
       $executeRaw: jest.fn().mockResolvedValue(1),
+      knowledgeTable: {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+        create: jest.fn().mockImplementation(async ({ data }) => ({ id: 'kt1', ...data })),
+      },
     };
     prisma = {
       knowledgeDocument: {
@@ -169,6 +178,9 @@ describe('KnowledgeDocumentService', () => {
     retrievalService = {
       indexChunks: jest.fn().mockResolvedValue(undefined),
       indexSingleChunk: jest.fn().mockResolvedValue(undefined),
+    };
+    imageDescriber = {
+      describeImage: jest.fn().mockResolvedValue('一只橘猫趴在沙发上，旁边有单词 hello'),
     };
   });
 
@@ -415,6 +427,165 @@ describe('KnowledgeDocumentService', () => {
       }
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });
+
+    it('表格知识库上传非表格文件 → KnowledgeFileTypeUnsupported', async () => {
+      kbService.findOneForUser.mockResolvedValueOnce(
+        buildKb({ kbType: 'TABLE' }),
+      );
+      const service = buildService(makeEmbedder([]));
+
+      try {
+        await service.chunkAndIngest('u1', 'kb1', 'f1', { chunkType: 'default' });
+        fail('should throw');
+      } catch (e) {
+        expect((e as BusinessException).getErrorCode()).toBe(
+          ErrorCode.KnowledgeFileTypeUnsupported,
+        );
+        expect((e as Error).message).toContain('表格知识库');
+      }
+      expect(prisma.knowledgeDocument.create).not.toHaveBeenCalled();
+    });
+
+    it('照片知识库上传非图片文件 → KnowledgeFileTypeUnsupported', async () => {
+      kbService.findOneForUser.mockResolvedValueOnce(
+        buildKb({ kbType: 'IMAGE' }),
+      );
+      const service = buildService(makeEmbedder([]));
+
+      await expect(
+        service.chunkAndIngest('u1', 'kb1', 'f1', { chunkType: 'default' }),
+      ).rejects.toMatchObject({
+        message: expect.stringContaining('照片知识库'),
+      });
+      expect(prisma.knowledgeDocument.create).not.toHaveBeenCalled();
+    });
+
+    it('表格知识库：后台解析结构化表并在事务中写入 KnowledgeTable', async () => {
+      kbService.findOneForUser.mockResolvedValueOnce(
+        buildKb({ kbType: 'TABLE' }),
+      );
+      fileService.getReadyFileForUser.mockResolvedValueOnce(
+        buildFileAsset({
+          originalName: 'sales.csv',
+          extension: '.csv',
+          mimeType: 'text/csv',
+        }),
+      );
+      fileService.getFileBufferForInternal.mockResolvedValueOnce(
+        Buffer.from('product,price\nApple,10\nBanana,20\n', 'utf8'),
+      );
+      const embedder = makeEmbedder([new Array(1024).fill(0.1)]);
+      const service = buildService(embedder);
+
+      await service.chunkAndIngest('u1', 'kb1', 'f1', { chunkType: 'default' });
+      await queue.flush();
+
+      expect(txMock.knowledgeTable.deleteMany).toHaveBeenCalledWith({
+        where: { documentId: 'doc1' },
+      });
+      expect(txMock.knowledgeTable.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          knowledgeBaseId: 'kb1',
+          documentId: 'doc1',
+          headers: ['product', 'price'],
+          rows: [
+            ['Apple', '10'],
+            ['Banana', '20'],
+          ],
+          rowCount: 2,
+        }),
+      });
+      expect(imageDescriber.describeImage).not.toHaveBeenCalled();
+    });
+
+    it('照片知识库：先调视觉描述，再用描述文本走切分/向量链路', async () => {
+      kbService.findOneForUser.mockResolvedValueOnce(
+        buildKb({ kbType: 'IMAGE' }),
+      );
+      fileService.getReadyFileForUser.mockResolvedValueOnce(
+        buildFileAsset({
+          originalName: 'cat.png',
+          extension: '.png',
+          mimeType: 'image/png',
+        }),
+      );
+      prisma.knowledgeDocument.findUniqueOrThrow.mockImplementation(
+        async ({ include }: { include?: { file?: boolean } }) =>
+          include?.file
+            ? buildDoc({
+                status: 'PROCESSING',
+                name: 'cat.png',
+                file: buildFileAsset({
+                  originalName: 'cat.png',
+                  extension: '.png',
+                  mimeType: 'image/png',
+                }),
+              })
+            : { name: 'cat.png' },
+      );
+      const embedder = makeEmbedder([new Array(1024).fill(0.1)]);
+      const service = buildService(embedder);
+
+      await service.chunkAndIngest('u1', 'kb1', 'f1', { chunkType: 'default' });
+      await queue.flush();
+
+      expect(imageDescriber.describeImage).toHaveBeenCalledTimes(1);
+      expect(imageDescriber.describeImage).toHaveBeenCalledWith(
+        expect.any(Buffer),
+        'png',
+      );
+      expect(embedder.embed).toHaveBeenCalledTimes(1);
+      const embeddedTexts = (embedder.embed as jest.Mock).mock.calls[0][0] as string[];
+      expect(embeddedTexts.join('')).toContain('【图片文件】cat.png');
+      expect(embeddedTexts.join('')).toContain('一只橘猫趴在沙发上');
+      expect(txMock.knowledgeTable.create).not.toHaveBeenCalled();
+      const statusCalls = prisma.knowledgeDocument.update.mock.calls
+        .map((call) => (call[0] as { data: { status?: string } }).data.status)
+        .filter(Boolean);
+      expect(statusCalls).toEqual(['PARSED', 'CHUNKED', 'EMBEDDING', 'READY']);
+    });
+
+    it('照片知识库：视觉描述失败时降级为文件名文本，不阻断入库', async () => {
+      kbService.findOneForUser.mockResolvedValueOnce(
+        buildKb({ kbType: 'IMAGE' }),
+      );
+      fileService.getReadyFileForUser.mockResolvedValueOnce(
+        buildFileAsset({
+          originalName: 'jett.png',
+          extension: '.png',
+          mimeType: 'image/png',
+        }),
+      );
+      prisma.knowledgeDocument.findUniqueOrThrow.mockImplementation(
+        async ({ include }: { include?: { file?: boolean } }) =>
+          include?.file
+            ? buildDoc({
+                status: 'PROCESSING',
+                name: 'jett.png',
+                file: buildFileAsset({
+                  originalName: 'jett.png',
+                  extension: '.png',
+                  mimeType: 'image/png',
+                }),
+              })
+            : { name: 'jett.png' },
+      );
+      imageDescriber.describeImage.mockRejectedValueOnce(
+        new Error('vision unavailable'),
+      );
+      const embedder = makeEmbedder([new Array(1024).fill(0.1)]);
+      const service = buildService(embedder);
+
+      await service.chunkAndIngest('u1', 'kb1', 'f1', { chunkType: 'default' });
+      await queue.flush();
+
+      const embeddedTexts = (embedder.embed as jest.Mock).mock.calls[0][0] as string[];
+      expect(embeddedTexts.join('')).toBe('【图片文件】jett.png');
+      const statusCalls = prisma.knowledgeDocument.update.mock.calls
+        .map((call) => (call[0] as { data: { status?: string } }).data.status)
+        .filter(Boolean);
+      expect(statusCalls).toEqual(['PARSED', 'CHUNKED', 'EMBEDDING', 'READY']);
+    });
   });
 
   describe('reprocess', () => {
@@ -515,6 +686,11 @@ describe('KnowledgeDocumentService', () => {
       chunkType: 'custom',
       chunkSize: 450,
       overlap: 10,
+    });
+    expect(out[0]).toMatchObject({
+      fileId: 'f1',
+      fileUrl: '/api/files/f1/content',
+      mimeType: 'text/markdown',
     });
     expect(out[0].status).toBe('READY');
   });

@@ -23,6 +23,16 @@ export class RetrievedChunkDto {
     description: 'cosine similarity = 1 - cosine_distance，越大越相关',
   })
   score!: number;
+
+  @ApiProperty({ description: '来源文档关联的本地文件 ID', required: false })
+  fileId?: string;
+
+  @ApiProperty({
+    description: '来源知识库类型（TEXT/TABLE/IMAGE）',
+    required: false,
+    enum: ['TEXT', 'TABLE', 'IMAGE'],
+  })
+  kbType?: string;
 }
 
 export class RetrieveResponseDto {

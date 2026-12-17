@@ -11,6 +11,7 @@ const buildKb = (overrides: Partial<Record<string, unknown>> = {}) => ({
   creatorId: 'u1',
   name: 'KB',
   description: null,
+  kbType: 'TEXT',
   status: 'ACTIVE',
   createdAt: new Date('2026-06-06T00:00:00Z'),
   updatedAt: new Date('2026-06-06T00:00:00Z'),
@@ -28,6 +29,7 @@ const buildVector = (fill = 0.1, dim = 1024) => new Array(dim).fill(fill);
 describe('RetrievalService', () => {
   let prisma: {
     knowledgeChunk: { findMany: jest.Mock };
+    knowledgeTable: { findMany: jest.Mock };
     $executeRaw: jest.Mock;
     $queryRaw: jest.Mock;
   };
@@ -43,6 +45,7 @@ describe('RetrievalService', () => {
   beforeEach(() => {
     prisma = {
       knowledgeChunk: { findMany: jest.fn() },
+      knowledgeTable: { findMany: jest.fn() },
       $executeRaw: jest.fn().mockResolvedValue(1),
       $queryRaw: jest.fn(),
     };
@@ -164,6 +167,7 @@ describe('RetrievalService', () => {
       expect(out.map((r) => r.chunkId)).toEqual(['c1', 'c2']);
       expect(out[0].score).toBe(0.9);
       expect(out[0].documentName).toBe('demo.md');
+      expect(prisma.knowledgeTable.findMany).not.toHaveBeenCalled();
     });
 
     it('topK=0 → BadRequest', async () => {
@@ -300,6 +304,78 @@ describe('RetrievalService', () => {
           ErrorCode.KnowledgeRetrievalQueryFailed,
         );
       }
+    });
+
+    it('TABLE 知识库：结构化行命中与向量结果合并，按分数降序截断 topK', async () => {
+      kbService.findOneForUser.mockResolvedValue(
+        buildKb({ id: 'kb1', kbType: 'TABLE' }),
+      );
+      prisma.$queryRaw.mockResolvedValueOnce([
+        {
+          id: 'c1',
+          content: '表格片段',
+          knowledgeBaseId: 'kb1',
+          documentId: 'd1',
+          index: 0,
+          documentName: 'sales.xlsx',
+          score: 0.5,
+        },
+      ]);
+      prisma.knowledgeTable.findMany.mockResolvedValueOnce([
+        {
+          id: 't1',
+          knowledgeBaseId: 'kb1',
+          documentId: 'd1',
+          worksheet: 'Sheet1',
+          headers: ['product', 'price'],
+          rows: [
+            ['Apple', 10],
+            ['Banana', 20],
+          ],
+          document: { name: 'sales.xlsx' },
+        },
+      ]);
+      const service = buildService(makeEmbedder([buildVector()]));
+
+      const out = await service.search('u1', {
+        ...baseInput,
+        query: 'Apple price 是多少',
+        topK: 2,
+      });
+
+      expect(prisma.knowledgeTable.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { knowledgeBaseId: { in: ['kb1'] } },
+        }),
+      );
+      expect(out).toHaveLength(2);
+      expect(out[0].chunkId).toBe('table-row:t1:0');
+      expect(out[0].content).toContain('product：Apple');
+      expect(out[0].content).toContain('price：10');
+      expect(out[0].score).toBeGreaterThan(0.5);
+      expect(out[1].chunkId).toBe('c1');
+    });
+
+    it('TABLE 知识库结构化查询失败 → 降级仅返回向量结果', async () => {
+      kbService.findOneForUser.mockResolvedValue(
+        buildKb({ id: 'kb1', kbType: 'TABLE' }),
+      );
+      prisma.$queryRaw.mockResolvedValueOnce([
+        {
+          id: 'c1',
+          content: '表格片段',
+          knowledgeBaseId: 'kb1',
+          documentId: 'd1',
+          index: 0,
+          documentName: 'sales.xlsx',
+          score: 0.6,
+        },
+      ]);
+      prisma.knowledgeTable.findMany.mockRejectedValueOnce(new Error('no table'));
+      const service = buildService(makeEmbedder([buildVector()]));
+
+      const out = await service.search('u1', baseInput);
+      expect(out.map((r) => r.chunkId)).toEqual(['c1']);
     });
   });
 

@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import {
   FilePurpose,
+  KnowledgeBaseType,
   KnowledgeDocumentStatus,
   Prisma,
   type FileAsset,
@@ -26,7 +27,9 @@ import { DocumentTaskQueue } from './document-task-queue';
 import { EMBEDDER_TOKEN, type Embedder } from '../embedding/embedder.interface';
 import {
   DocumentParserService,
+  type StructuredTable,
 } from '../parsing/document-parser.service';
+import { ImageDescriberService } from '../parsing/image-describer.service';
 import { RetrievalService } from '../retrieval/retrieval.service';
 import { DocumentChunksPaginatedResponseDto } from './dto/document-chunks-response.dto';
 import {
@@ -35,6 +38,19 @@ import {
 } from './dto/upload-document-response.dto';
 
 type KnowledgeDocumentWithFile = KnowledgeDocument & { file: FileAsset };
+
+const TEXT_EXTENSIONS = new Set([
+  'txt',
+  'md',
+  'markdown',
+  'pdf',
+  'docx',
+  'xlsx',
+  'xls',
+  'csv',
+]);
+const TABLE_EXTENSIONS = new Set(['xlsx', 'xls', 'csv']);
+const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif']);
 
 @Injectable()
 export class KnowledgeDocumentService implements OnModuleInit {
@@ -45,6 +61,7 @@ export class KnowledgeDocumentService implements OnModuleInit {
     private readonly knowledgeBaseService: KnowledgeBaseService,
     private readonly fileService: FileService,
     private readonly documentParser: DocumentParserService,
+    private readonly imageDescriber: ImageDescriberService,
     private readonly taskQueue: DocumentTaskQueue,
     @Inject(EMBEDDER_TOKEN) private readonly embedder: Embedder,
     private readonly retrievalService: RetrievalService,
@@ -104,8 +121,10 @@ export class KnowledgeDocumentService implements OnModuleInit {
         HttpStatus.BAD_REQUEST,
       );
     }
+    const kbType = kb.kbType ?? KnowledgeBaseType.TEXT;
     const ext = this.extractExtension(fileAsset.originalName);
     this.ensureParsableExtension(ext);
+    this.ensureExtensionAllowed(ext, kbType);
 
     // 与已有文档同 KB 同文件：提示先删除旧文档（reprocess 可重试失败文档）。
     const existing = await this.prisma.knowledgeDocument.findUnique({
@@ -140,7 +159,7 @@ export class KnowledgeDocumentService implements OnModuleInit {
     this.taskQueue.enqueue(async () => {
       try {
         const buffer = await this.fileService.getFileBufferForInternal(fileId);
-        await this.runIngestPipeline(doc.id, buffer, ext, config);
+        await this.runIngestPipeline(doc.id, buffer, ext, config, kbType);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         this.logger.warn(
@@ -185,7 +204,11 @@ export class KnowledgeDocumentService implements OnModuleInit {
         HttpStatus.NOT_FOUND,
       );
     }
-    await this.knowledgeBaseService.findOneForUser(userId, doc.knowledgeBaseId);
+    const kb = await this.knowledgeBaseService.findOneForUser(
+      userId,
+      doc.knowledgeBaseId,
+    );
+    const kbType = kb.kbType ?? KnowledgeBaseType.TEXT;
 
     if (doc.status === KnowledgeDocumentStatus.PROCESSING) {
       throw new BusinessException(
@@ -211,6 +234,7 @@ export class KnowledgeDocumentService implements OnModuleInit {
     });
     const ext = this.extractExtension(fileAsset.originalName);
     this.ensureParsableExtension(ext);
+    this.ensureExtensionAllowed(ext, kbType);
 
     // FAILED 文档的 chunks 只可能来自旧的成功运行，清掉再重跑。
     await this.prisma.knowledgeChunk.deleteMany({ where: { documentId } });
@@ -226,7 +250,7 @@ export class KnowledgeDocumentService implements OnModuleInit {
         const buffer = await this.fileService.getFileBufferForInternal(
           doc.fileId,
         );
-        await this.runIngestPipeline(doc.id, buffer, ext, config);
+        await this.runIngestPipeline(doc.id, buffer, ext, config, kbType);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         this.logger.warn(
@@ -262,16 +286,42 @@ export class KnowledgeDocumentService implements OnModuleInit {
     buffer: Buffer,
     ext: string,
     config: ChunkConfig,
+    kbType: KnowledgeBaseType,
   ): Promise<{ totalChunks: number; totalChars: number }> {
     const updateStatus = (data: Prisma.KnowledgeDocumentUpdateInput) =>
       this.prisma.knowledgeDocument.update({ where: { id: documentId }, data });
 
-    // 2. 解析为纯文本。
-    const parsed = await this.documentParser.parse(buffer, ext);
+    // 2. 解析为纯文本：照片知识库先走视觉模型生成描述；表格知识库额外解析结构化表。
+    let parsedText: string;
+    let tables: StructuredTable[] = [];
+    if (kbType === KnowledgeBaseType.IMAGE) {
+      const doc = await this.prisma.knowledgeDocument.findUniqueOrThrow({
+        where: { id: documentId },
+        select: { name: true },
+      });
+      let description = '';
+      try {
+        description = await this.imageDescriber.describeImage(buffer, ext);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.warn(
+          `图片描述生成失败，照片知识库降级为文件名检索: ${message.slice(0, 300)}`,
+        );
+      }
+      parsedText = description.trim()
+        ? `【图片文件】${doc.name}\n【图片内容描述】\n${description}`
+        : `【图片文件】${doc.name}`;
+    } else {
+      const parsed = await this.documentParser.parse(buffer, ext);
+      parsedText = parsed.text;
+      if (kbType === KnowledgeBaseType.TABLE) {
+        tables = this.documentParser.parseSpreadsheetTables(buffer);
+      }
+    }
     await updateStatus({ status: KnowledgeDocumentStatus.PARSED });
 
     // 3. 切分：md 保留扩展名（支持 leveled），其余统一按 txt 规则。
-    const { meta, chunks } = chunk(parsed.text, ext === 'md' ? 'md' : 'txt', config);
+    const { meta, chunks } = chunk(parsedText, ext === 'md' ? 'md' : 'txt', config);
     if (chunks.length === 0) {
       throw new BusinessException(
         'document produced no chunks',
@@ -327,6 +377,22 @@ export class KnowledgeDocumentService implements OnModuleInit {
         this.embedder.model,
         this.embedder.dimensions,
       );
+
+      if (kbType === KnowledgeBaseType.TABLE) {
+        await tx.knowledgeTable.deleteMany({ where: { documentId } });
+        for (const table of tables) {
+          await tx.knowledgeTable.create({
+            data: {
+              knowledgeBaseId: doc.knowledgeBaseId,
+              documentId,
+              worksheet: table.worksheet,
+              headers: table.headers as Prisma.InputJsonValue,
+              rows: table.rows as Prisma.InputJsonValue,
+              rowCount: table.rowCount,
+            },
+          });
+        }
+      }
     });
 
     await updateStatus({ status: KnowledgeDocumentStatus.READY });
@@ -345,6 +411,27 @@ export class KnowledgeDocumentService implements OnModuleInit {
         HttpStatus.BAD_REQUEST,
       );
     }
+  }
+
+  private ensureExtensionAllowed(ext: string, kbType: KnowledgeBaseType): void {
+    const allowed =
+      kbType === KnowledgeBaseType.TABLE
+        ? TABLE_EXTENSIONS
+        : kbType === KnowledgeBaseType.IMAGE
+          ? IMAGE_EXTENSIONS
+          : TEXT_EXTENSIONS;
+    if (allowed.has(ext)) return;
+    const message =
+      kbType === KnowledgeBaseType.TABLE
+        ? '表格知识库仅支持 xlsx / xls / csv 文件'
+        : kbType === KnowledgeBaseType.IMAGE
+          ? '照片知识库仅支持 png / jpg / jpeg / webp / gif 图片'
+          : '文本知识库仅支持 txt / md / pdf / docx / xlsx / xls / csv 文件';
+    throw new BusinessException(
+      message,
+      ErrorCode.KnowledgeFileTypeUnsupported,
+      HttpStatus.BAD_REQUEST,
+    );
   }
 
   async listByKnowledgeBase(
@@ -545,6 +632,9 @@ export class KnowledgeDocumentService implements OnModuleInit {
     return {
       id: doc.id,
       knowledgeBaseId: doc.knowledgeBaseId,
+      fileId: doc.fileId,
+      fileUrl: doc.file.url ?? `/api/files/${doc.fileId}/content`,
+      mimeType: doc.file.mimeType,
       originalName: doc.file.originalName,
       fileExtension: doc.file.extension ?? '',
       fileSize: doc.file.size,

@@ -1,5 +1,5 @@
-import { PlusOutlined, SearchOutlined, UploadOutlined } from '@ant-design/icons';
-import { Button, Card, Empty, Form, Input, InputNumber, Modal, Select, Space, Spin, Statistic, Switch } from 'antd';
+import { AppstoreOutlined, ClusterOutlined, DatabaseOutlined, FileTextOutlined, PlusOutlined, SearchOutlined, UploadOutlined } from '@ant-design/icons';
+import { Button, Card, Empty, Form, Input, InputNumber, Modal, Select, Space, Spin, Switch } from 'antd';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -8,12 +8,14 @@ import {
   KnowledgeStatus,
   RetrievalMode,
   type KnowledgeBase,
+  type KnowledgeBaseType,
   type KnowledgeSourceType,
   type UpdateKnowledgeBasePayload,
 } from '../../../api/knowledge-base';
 import { DraggableKnowledgeCardGrid } from '../components/DraggableKnowledgeCardGrid';
 import { KbPageHeader } from '../components/KbPageHeader';
 import { KnowledgeIconEditor } from '../components/KnowledgeIconEditor';
+import { TYPE_META } from '../components/KnowledgeTypeTag';
 import { chunkModeText, indexModeText, retrievalModeText, sourceTypeText } from '../components/labels';
 import { useKnowledgeBases } from '../hooks/useKnowledgeBases';
 import { KnowledgeUploadModal } from './KnowledgeUploadModal';
@@ -67,6 +69,7 @@ function toUpdatePayload(values: EditFormValues): UpdateKnowledgeBasePayload {
 function KnowledgeList() {
   const navigate = useNavigate();
   const { loading, keyword, setKeyword, items, update, remove, reorder, load } = useKnowledgeBases();
+  const [kbTypeFilter, setKbTypeFilter] = useState<KnowledgeBaseType | 'all'>('all');
   const [statusFilter, setStatusFilter] = useState<KnowledgeStatus | 'all'>('all');
   const [sourceFilter, setSourceFilter] = useState<KnowledgeSourceType | 'all'>('all');
   const [indexFilter, setIndexFilter] = useState<KnowledgeBase['indexStatus'] | 'all'>('all');
@@ -83,17 +86,40 @@ function KnowledgeList() {
     return [{ value: 'all', label: '全部标签' }, ...tags.map((tag) => ({ value: tag, label: tag }))];
   }, [items]);
 
+  const typeCounts = useMemo(() => {
+    const counts: Record<KnowledgeBaseType, number> = { TEXT: 0, TABLE: 0, IMAGE: 0 };
+    items.forEach((item) => {
+      const type = item.kbType ?? 'TEXT';
+      counts[type] = (counts[type] ?? 0) + 1;
+    });
+    return counts;
+  }, [items]);
+
   const filteredItems = useMemo(() => {
     const value = keyword.trim().toLowerCase();
     return items.filter((item) => {
       const matchesKeyword = !value || item.name.toLowerCase().includes(value) || item.description.toLowerCase().includes(value);
+      const matchesType = kbTypeFilter === 'all' || (item.kbType ?? 'TEXT') === kbTypeFilter;
       const matchesStatus = statusFilter === 'all' || item.status === statusFilter;
       const matchesSource = sourceFilter === 'all' || item.sourceType === sourceFilter;
       const matchesIndex = indexFilter === 'all' || (item.indexStatus ?? 'ready') === indexFilter;
       const matchesTag = tagFilter === 'all' || item.tags?.includes(tagFilter);
-      return matchesKeyword && matchesStatus && matchesSource && matchesIndex && matchesTag;
+      return matchesKeyword && matchesType && matchesStatus && matchesSource && matchesIndex && matchesTag;
     });
-  }, [indexFilter, items, keyword, sourceFilter, statusFilter, tagFilter]);
+  }, [indexFilter, items, kbTypeFilter, keyword, sourceFilter, statusFilter, tagFilter]);
+
+  const hasActiveFilter =
+    kbTypeFilter !== 'all' || statusFilter !== 'all' || sourceFilter !== 'all' ||
+    indexFilter !== 'all' || tagFilter !== 'all' || keyword.trim().length > 0;
+
+  const resetFilters = () => {
+    setKbTypeFilter('all');
+    setStatusFilter('all');
+    setSourceFilter('all');
+    setIndexFilter('all');
+    setTagFilter('all');
+    setKeyword('');
+  };
 
   const stats = useMemo(() => {
     return {
@@ -156,11 +182,40 @@ function KnowledgeList() {
           }
         />
 
-        <div className={styles.statsGrid}>
-          <Card><Statistic title="知识库" value={stats.bases} /></Card>
-          <Card><Statistic title="文档数量" value={stats.documents} /></Card>
-          <Card><Statistic title="分段数量" value={stats.chunks} /></Card>
-          <Card><Statistic title="向量数量" value={stats.vectors} /></Card>
+        <div className={styles.typeFilterBar}>
+          <div className={styles.typeSegmented} role="tablist" aria-label="知识库类型筛选">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={kbTypeFilter === 'all'}
+              className={`${styles.typeSegItem} ${kbTypeFilter === 'all' ? styles.typeSegActive : ''}`}
+              onClick={() => setKbTypeFilter('all')}
+            >
+              <DatabaseOutlined /><span>全部</span><span className={styles.typeSegCount}>{items.length}</span>
+            </button>
+            {(['TEXT', 'TABLE', 'IMAGE'] as KnowledgeBaseType[]).map((type) => {
+              const meta = TYPE_META[type];
+              const Icon = meta.icon;
+              return (
+                <button
+                  key={type}
+                  type="button"
+                  role="tab"
+                  aria-selected={kbTypeFilter === type}
+                  className={`${styles.typeSegItem} ${meta.cls} ${kbTypeFilter === type ? styles.typeSegActive : ''}`}
+                  onClick={() => setKbTypeFilter(type)}
+                >
+                  <Icon /><span>{meta.short}</span><span className={styles.typeSegCount}>{typeCounts[type]}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className={styles.compactStats}>
+            <span><DatabaseOutlined /> {stats.bases} 个库</span>
+            <span><FileTextOutlined /> {stats.documents} 份文档</span>
+            <span><AppstoreOutlined /> {stats.chunks} 个分段</span>
+            <span><ClusterOutlined /> {stats.vectors} 个向量</span>
+          </div>
         </div>
 
         <div className={styles.toolbar}>
@@ -189,7 +244,7 @@ function KnowledgeList() {
               style={{ width: 160 }}
               value={sourceFilter}
               options={[
-                { value: 'all', label: '全部类型' },
+                { value: 'all', label: '全部来源' },
                 ...Object.entries(sourceTypeText).map(([value, label]) => ({ value, label })),
               ]}
               onChange={setSourceFilter}
@@ -218,8 +273,14 @@ function KnowledgeList() {
         <Spin spinning={loading}>
           {filteredItems.length === 0 ? (
             <Card>
-              <Empty description="暂无匹配的知识库">
-                <Button type="primary" onClick={() => navigate('/knowledge/create')}>创建知识库</Button>
+              <Empty
+                description={hasActiveFilter ? '没有符合当前筛选条件的知识库' : '还没有知识库，创建一个开始使用'}
+              >
+                {hasActiveFilter ? (
+                  <Button onClick={resetFilters}>清除筛选</Button>
+                ) : (
+                  <Button type="primary" onClick={() => navigate('/knowledge/create')}>创建知识库</Button>
+                )}
               </Empty>
             </Card>
           ) : (

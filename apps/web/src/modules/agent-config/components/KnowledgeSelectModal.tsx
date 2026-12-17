@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { type KnowledgeBase } from '../../../api/knowledge-base';
+import { type KnowledgeBase, type KnowledgeBaseType } from '../../../api/knowledge-base';
 import { KnowledgeStatus } from '../../../api/knowledge-base/types';
-import { fetchKnowledgeBases } from './knowledge-base-helpers';
+import { fetchKnowledgeBases, kbTypeLabel } from './knowledge-base-helpers';
 import styles from './KnowledgeSelectModal.module.css';
 
 interface Props {
@@ -11,6 +11,7 @@ interface Props {
   onSelect: (kb: KnowledgeBase) => void;
   selectedIds?: string[];
   onRemove?: (id: string) => void;
+  kbType?: KnowledgeBaseType;
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -43,7 +44,7 @@ function formatDate(dateStr: string): string {
   return `${y}-${m}-${day}`;
 }
 
-export function KnowledgeSelectModal({ visible, onClose, onSelect, selectedIds, onRemove }: Props) {
+export function KnowledgeSelectModal({ visible, onClose, onSelect, selectedIds, onRemove, kbType }: Props) {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [items, setItems] = useState<KnowledgeBase[]>([]);
@@ -72,10 +73,10 @@ export function KnowledgeSelectModal({ visible, onClose, onSelect, selectedIds, 
       setSourceFilter('all');
       setTimeFilter('all');
     }
-  }, [visible, load]);
+  }, [visible, load, kbType]);
 
   const filtered = useMemo(() => {
-    let list = items;
+    let list = kbType ? items.filter((item) => item.kbType === kbType) : items;
     const keyword = search.trim().toLowerCase();
     if (keyword) {
       list = list.filter(
@@ -99,7 +100,7 @@ export function KnowledgeSelectModal({ visible, onClose, onSelect, selectedIds, 
       );
     }
     return list;
-  }, [items, search, sourceFilter, timeFilter]);
+  }, [items, search, sourceFilter, timeFilter, kbType]);
 
   const handleConfirm = () => {
     const selected = items.find((item) => item.id === selectedId);
@@ -109,6 +110,7 @@ export function KnowledgeSelectModal({ visible, onClose, onSelect, selectedIds, 
     }
   };
 
+  const visibleCount = kbType ? items.filter((item) => item.kbType === kbType).length : items.length;
   const isEmpty = !loading && filtered.length === 0;
 
   if (!visible) return null;
@@ -118,7 +120,7 @@ export function KnowledgeSelectModal({ visible, onClose, onSelect, selectedIds, 
       <div className={styles.dialog} onClick={(e) => e.stopPropagation()}>
         {/* 顶部标题栏 */}
         <div className={styles.header}>
-          <h2 className={styles.title}>选择知识库</h2>
+          <h2 className={styles.title}>{kbType ? `选择${kbTypeLabel(kbType)}` : '选择知识库'}</h2>
           <button className={styles.closeBtn} onClick={onClose}>
             &#x2715;
           </button>
@@ -158,7 +160,7 @@ export function KnowledgeSelectModal({ visible, onClose, onSelect, selectedIds, 
                   </svg>
                 </span>
                 <span>资源库知识库</span>
-                <span className={styles.menuCount}>{items.length}</span>
+                <span className={styles.menuCount}>{visibleCount}</span>
               </li>
             </ul>
           </div>

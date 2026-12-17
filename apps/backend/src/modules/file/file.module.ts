@@ -35,6 +35,6 @@ import { FILE_STORAGE } from './storage/storage.interface';
       inject: [ConfigService, LocalStorageService, CosStorageService],
     },
   ],
-  exports: [FileService],
+  exports: [FileService, FILE_STORAGE],
 })
 export class FileModule {}

@@ -5,6 +5,7 @@ import {
   KnowledgeStatus,
   MetadataFieldType,
   RetrievalMode,
+  type KnowledgeBaseType,
   type KnowledgeSourceType,
   type PipelineTask,
 } from '../../../api/knowledge-base';
@@ -48,6 +49,12 @@ export const metadataFieldTypeText: Record<MetadataFieldType, string> = {
   [MetadataFieldType.Boolean]: '布尔',
   [MetadataFieldType.Date]: '日期',
   [MetadataFieldType.Select]: '下拉选项',
+};
+
+export const kbTypeText: Record<KnowledgeBaseType, string> = {
+  TEXT: '文本知识库',
+  TABLE: '表格知识库',
+  IMAGE: '照片知识库',
 };
 
 export const sourceTypeText: Record<KnowledgeSourceType, string> = {

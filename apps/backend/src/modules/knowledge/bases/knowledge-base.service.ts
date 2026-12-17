@@ -1,5 +1,9 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { KnowledgeBaseStatus, type KnowledgeBase } from '@prisma/client';
+import {
+  KnowledgeBaseStatus,
+  KnowledgeBaseType,
+  type KnowledgeBase,
+} from '@prisma/client';
 import { ErrorCode } from '../../../common/constants/error-code';
 import { BusinessException } from '../../../common/exceptions/business.exception';
 import { formatShanghaiDateTime } from '../../../common/utils/date-time';
@@ -29,6 +33,7 @@ export class KnowledgeBaseService {
         creatorId: userId,
         name: dto.name,
         description: dto.description ?? null,
+        kbType: dto.kbType ?? KnowledgeBaseType.TEXT,
       },
     });
 
@@ -123,6 +128,7 @@ export class KnowledgeBaseService {
       creatorId: kb.creatorId,
       name: kb.name,
       description: kb.description,
+      kbType: kb.kbType ?? KnowledgeBaseType.TEXT,
       enabled: kb.status === KnowledgeBaseStatus.ACTIVE,
       createdAt: formatShanghaiDateTime(kb.createdAt),
       updatedAt: formatShanghaiDateTime(kb.updatedAt),
