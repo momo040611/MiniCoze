@@ -65,6 +65,7 @@ type PublishAgent = Prisma.AgentGetPayload<{
         knowledgeBase: true;
       };
     };
+    variables: true;
   };
 }>;
 
@@ -392,6 +393,9 @@ export class PublishService {
           },
           orderBy: { createdAt: 'asc' },
         },
+        variables: {
+          orderBy: { createdAt: 'asc' },
+        },
       },
     });
 
@@ -551,6 +555,14 @@ export class PublishService {
         knowledgeBaseName: binding.knowledgeBase.name,
         enabled: binding.enabled,
         config: this.toKnowledgeBindingConfig(binding.config),
+      })),
+      variables: agent.variables.map((variable) => ({
+        id: variable.id,
+        name: variable.name,
+        type: variable.type,
+        defaultValue: variable.defaultValue,
+        scope: variable.scope,
+        description: variable.description,
       })),
       plugins: agent.pluginBindings.map((binding) => ({
         bindingId: binding.id,

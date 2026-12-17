@@ -1,13 +1,13 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { message } from 'antd';
 import type { AgentMode } from '../types';
-import { updateAgent } from '../../../../api/agent-config/index';
+import { replaceAgentVariables, updateAgent } from '../../../../api/agent-config/index';
 import { toWorkspaceModelId } from '../../../../api/agent-config/model-options';
 import { bindAgentTools, getPluginDetail } from '../../../../api/plugins';
 import { knowledgeApi } from '../../../../api/knowledge-base';
 import { replaceAgentWorkflowBindings } from '../../../../api/workflows';
-import { parseOrchestration } from '../utils';
-import type { OrchestrationConfig } from '../types';
+import { normalizeVariables, parseOrchestration } from '../utils';
+import type { AgentVariableConfig, OrchestrationConfig } from '../types';
 
 interface SaveState {
   mode: AgentMode;
@@ -52,6 +52,19 @@ function collectWorkflowIds(config: OrchestrationConfig): string[] {
   return Array.from(ids);
 }
 
+function collectAgentVariables(config: OrchestrationConfig): AgentVariableConfig[] {
+  const seen = new Set<string>();
+  const result: AgentVariableConfig[] = [];
+  for (const section of [config.planner, config.flow, config.multi]) {
+    for (const variable of normalizeVariables(section?.variables)) {
+      if (seen.has(variable.name)) continue;
+      seen.add(variable.name);
+      result.push(variable);
+    }
+  }
+  return result;
+}
+
 function formatBindingError(error: unknown): string {
   if (error instanceof Error && error.message) {
     return error.message;
@@ -91,6 +104,23 @@ async function syncKnowledgeBindings(agentId: string, orchestration: string): Pr
     knowledgeBaseIds.map((id) => ({
       knowledgeBaseId: id,
       enabled: true,
+    })),
+  );
+}
+
+/** 同步变量到后端（失败上抛，由保存流程统一汇总提示） */
+async function syncAgentVariables(agentId: string, orchestration: string): Promise<void> {
+  const config = parseOrchestration(orchestration);
+  const variables = collectAgentVariables(config);
+
+  await replaceAgentVariables(
+    agentId,
+    variables.map((variable) => ({
+      name: variable.name,
+      type: variable.type,
+      defaultValue: variable.defaultValue,
+      scope: variable.scope,
+      description: variable.description,
     })),
   );
 }
@@ -149,11 +179,12 @@ export function useAgentSave({ agentId, onAgentUpdated, onSaveCompleted }: UseAg
     // - 绑定失败不再拖垮整次保存（否则主字段已写库却弹「保存失败」，形成半保存状态）
     // - 但必须显式提示，不能像以前那样 console.error 一下就静默吞掉
     //   （表现为「UI 显示已保存、插件/工作流其实从未绑上」）。
-    const labels = ['插件', '知识库', '工作流'];
+    const labels = ['插件', '知识库', '工作流', '变量'];
     const results = await Promise.allSettled([
       syncPluginBindings(agentId, current.orchestration),
       syncKnowledgeBindings(agentId, current.orchestration),
       syncWorkflowBindings(agentId, current.orchestration),
+      syncAgentVariables(agentId, current.orchestration),
     ]);
     const failures = results
       .map((result, index) =>
@@ -168,7 +199,7 @@ export function useAgentSave({ agentId, onAgentUpdated, onSaveCompleted }: UseAg
       const signature = failures.join('|');
       if (lastBindingWarningRef.current !== signature) {
         message.warning({
-          content: `主配置已保存，但资源绑定失败：${signature}。请检查插件是否已启用、工作流是否已发布。`,
+          content: `主配置已保存，但资源绑定失败：${signature}。请检查插件是否已启用、工作流是否已发布、变量名是否合法。`,
           duration: 6,
         });
         lastBindingWarningRef.current = signature;

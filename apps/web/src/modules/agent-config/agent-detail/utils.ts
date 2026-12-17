@@ -1,4 +1,13 @@
-import type { OrchestrationConfig, PlannerConfig, FlowConfig, MultiConfig, OpeningConfig, SubAgentRef } from './types';
+import type {
+  AgentVariableConfig,
+  AgentVariableType,
+  OrchestrationConfig,
+  PlannerConfig,
+  FlowConfig,
+  MultiConfig,
+  OpeningConfig,
+  SubAgentRef,
+} from './types';
 import { DEFAULT_AGENT_MODEL } from '../../../api/agent-config/model-options';
 
 export function parseOrchestration(raw: string): OrchestrationConfig {
@@ -53,6 +62,47 @@ export function defaultMultiConfig(): MultiConfig {
   };
 }
 
+const VALID_VARIABLE_TYPES: AgentVariableType[] = ['text', 'number', 'boolean'];
+
+/**
+ * 规整变量配置：兼容旧 string[]（变量名）与对象数组，去重、过滤空名、补全字段。
+ */
+export function normalizeVariables(raw: unknown): AgentVariableConfig[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const result: AgentVariableConfig[] = [];
+  for (const item of raw) {
+    let variable: AgentVariableConfig | null = null;
+    if (typeof item === 'string') {
+      const name = item.trim();
+      if (name) variable = { name, type: 'text', defaultValue: '' };
+    } else if (item && typeof item === 'object') {
+      const rec = item as Record<string, unknown>;
+      const name = typeof rec.name === 'string' ? rec.name.trim() : '';
+      if (!name) continue;
+      const rawType = typeof rec.type === 'string' ? rec.type : 'text';
+      const type = VALID_VARIABLE_TYPES.includes(rawType as AgentVariableType)
+        ? (rawType as AgentVariableType)
+        : 'text';
+      const defaultValue =
+        rec.defaultValue === null || rec.defaultValue === undefined
+          ? ''
+          : String(rec.defaultValue);
+      variable = {
+        name,
+        type,
+        defaultValue,
+        ...(typeof rec.scope === 'string' ? { scope: rec.scope } : {}),
+        ...(typeof rec.description === 'string' ? { description: rec.description } : {}),
+      };
+    }
+    if (!variable || seen.has(variable.name)) continue;
+    seen.add(variable.name);
+    result.push(variable);
+  }
+  return result;
+}
+
 /**
  * 规整 subAgents：兼容旧 {id,name} 格式 -> 新 {agentId,order}，去重、order 连续。
  */
@@ -96,6 +146,7 @@ export function normalizeMultiConfig(raw: Partial<MultiConfig> | undefined): Mul
       typeof raw.maxUpstreamChars === 'number' && raw.maxUpstreamChars > 0
         ? Math.min(20000, Math.floor(raw.maxUpstreamChars))
         : base.maxUpstreamChars,
+    variables: normalizeVariables(raw.variables),
   };
 }
 

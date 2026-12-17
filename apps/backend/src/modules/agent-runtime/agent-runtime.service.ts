@@ -50,6 +50,7 @@ export class AgentRuntimeService {
         agent: command.snapshot.agent,
         tools: this.getSnapshotTools(command.snapshot),
         knowledgeBindings: command.snapshot.knowledges ?? [],
+        variables: command.snapshot.variables ?? [],
       },
     });
   }

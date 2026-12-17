@@ -5,6 +5,7 @@ import type {
   AgentExecutionStrategy,
   RuntimeContext,
 } from '../../../../shared/types/runtime';
+import { applyAgentVariables } from '../../../../shared/utils/agent-variables.util';
 import {
   buildUpstreamMessage,
   deriveIsolatedConversationId,
@@ -133,7 +134,13 @@ export class MultiAgentRunner implements AgentExecutionStrategy {
         upstreams,
       );
       const childMessages: ChatMessage[] = [
-        { role: 'system', content: childConfig.systemPrompt },
+        {
+          role: 'system',
+          content: applyAgentVariables(
+            childConfig.systemPrompt,
+            childConfig.variables,
+          ),
+        },
         ...upstreamMessage,
       ];
 

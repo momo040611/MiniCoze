@@ -1,5 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import {
+  Prisma,
   AgentRunStatus,
   MessageRole as PrismaMessageRole,
 } from '@prisma/client';
@@ -172,11 +173,15 @@ export class RuntimePrismaRepository implements RuntimeRepository {
     }
   }
 
-  async appendMessage(runId: string, message: ChatMessage): Promise<void> {
+  async appendMessage(
+    runId: string,
+    message: ChatMessage,
+    metadata?: Record<string, unknown>,
+  ): Promise<void> {
     const context = this.runs.get(runId);
     if (!context || message.role === 'tool') return;
 
-    await this.createMessage(context, message);
+    await this.createMessage(context, message, undefined, metadata);
   }
 
   async getConversationHistory(
@@ -209,6 +214,7 @@ export class RuntimePrismaRepository implements RuntimeRepository {
     context: RuntimeContext,
     message: ChatMessage,
     errorMessage?: string,
+    extraMetadata?: Record<string, unknown>,
   ): Promise<void> {
     const role = this.toPrismaRole(message.role);
     if (!role) return;
@@ -220,6 +226,13 @@ export class RuntimePrismaRepository implements RuntimeRepository {
       ...(attachment.size !== undefined ? { size: attachment.size } : {}),
     }));
 
+    // user 消息存上传附件；assistant 消息由调用方透传（如生成的图片）。
+    const messageMetadata: Record<string, unknown> | undefined = extraMetadata
+      ? { ...extraMetadata }
+      : message.role === 'user' && attachments?.length
+        ? { attachments }
+        : undefined;
+
     await this.prisma.$transaction([
       this.prisma.message.create({
         data: {
@@ -230,10 +243,7 @@ export class RuntimePrismaRepository implements RuntimeRepository {
             message.role === 'assistant'
               ? context.agentConfig.model
               : undefined,
-          metadata:
-            message.role === 'user' && attachments?.length
-              ? { attachments }
-              : undefined,
+          metadata: messageMetadata as Prisma.InputJsonValue | undefined,
           errorMessage,
         },
       }),

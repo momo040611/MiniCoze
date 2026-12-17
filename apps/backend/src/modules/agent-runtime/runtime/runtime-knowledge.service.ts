@@ -1,10 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type {
   ChatMessage,
+  KnowledgeImageRef,
   KnowledgeRetrievalSummary,
   RuntimeKnowledgeBinding,
 } from '../../../shared/types/agent';
 import type { RuntimeContext } from '../../../shared/types/runtime';
+import { collectKnowledgeImageRefs } from '../../knowledge/retrieval/knowledge-image-ref.util';
 import {
   RetrievalService,
   type RetrievedChunk,
@@ -17,6 +19,8 @@ const MAX_TOTAL_CHUNKS = 8;
 export interface KnowledgeRetrievalResult {
   message: ChatMessage | null;
   summary: KnowledgeRetrievalSummary;
+  /** 照片知识库命中的本地图片，供图生图工具优先取用。 */
+  imageRefs: KnowledgeImageRef[];
 }
 
 @Injectable()
@@ -41,6 +45,7 @@ export class RuntimeKnowledgeService {
       return {
         message: null,
         summary: { bound: bindings.length > 0, bindings: [], totalChunks: 0 },
+        imageRefs: [],
       };
     }
 
@@ -66,14 +71,21 @@ export class RuntimeKnowledgeService {
       totalChunks: chunks.length,
     };
 
+    const imageRefs = collectKnowledgeImageRefs(chunks);
+
     return {
       message: chunks.length
         ? {
             role: 'system',
-            content: this.formatKnowledgePrompt(chunks),
+            content: this.formatKnowledgePrompt(
+              chunks,
+              imageRefs,
+              input.context.agentConfig.tools ?? [],
+            ),
           }
         : null,
       summary,
+      imageRefs,
     };
   }
 
@@ -114,7 +126,11 @@ export class RuntimeKnowledgeService {
       .slice(0, MAX_TOTAL_CHUNKS);
   }
 
-  private formatKnowledgePrompt(chunks: RetrievedChunk[]): string {
+  private formatKnowledgePrompt(
+    chunks: RetrievedChunk[],
+    imageRefs: KnowledgeImageRef[],
+    tools: Array<{ function?: { name?: string } }>,
+  ): string {
     const sections = chunks.map((chunk, index) => {
       const score = Number.isFinite(chunk.score) ? chunk.score.toFixed(3) : '0';
 
@@ -124,11 +140,28 @@ export class RuntimeKnowledgeService {
       ].join('\n');
     });
 
-    return [
+    const head = [
       'Use the following retrieved knowledge snippets when they are relevant to the user request.',
       'If the snippets are not relevant, ignore them instead of forcing an answer.',
-      '',
-      ...sections,
-    ].join('\n');
+    ];
+
+    // 照片知识库：仅在 Agent 确实绑定了生图工具时，才把图片引用暴露给模型，
+    // 避免给没有生图能力的 Agent 注入误导性的工具调用提示。
+    const hasImageTool = tools.some((tool) =>
+      tool.function?.name?.includes('text_to_image'),
+    );
+    if (imageRefs.length > 0 && hasImageTool) {
+      head.push('', 'Available reference images from the photo knowledge base:');
+      for (const ref of imageRefs) {
+        head.push(
+          `- imageFileId=${ref.fileId} name=${ref.documentName} score=${ref.score.toFixed(3)}`,
+        );
+      }
+      head.push(
+        'When the user asks to draw an image, pass the best-matching imageFileId to image_generation__text_to_image instead of an external URL.',
+      );
+    }
+
+    return [...head, '', ...sections].join('\n');
   }
 }

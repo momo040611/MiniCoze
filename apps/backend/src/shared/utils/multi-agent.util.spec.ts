@@ -3,6 +3,7 @@ import {
   deriveIsolatedConversationId,
   detectDependencyCycle,
   extractSubAgentIds,
+  parseLongMemoryEnabled,
   parseMultiOrchestration,
   truncateUpstream,
 } from './multi-agent.util';
@@ -111,6 +112,32 @@ describe('multi-agent.util', () => {
   describe('deriveIsolatedConversationId', () => {
     it('派生稳定隔离 id', () => {
       expect(deriveIsolatedConversationId('conv-1', 'agent-2')).toBe('conv-1::sub::agent-2');
+    });
+  });
+
+  describe('parseLongMemoryEnabled', () => {
+    it('未配置时默认 false', () => {
+      expect(parseLongMemoryEnabled(null)).toBe(false);
+      expect(parseLongMemoryEnabled('')).toBe(false);
+      expect(parseLongMemoryEnabled('not-json', 'single')).toBe(false);
+      expect(parseLongMemoryEnabled(JSON.stringify({ planner: {} }), 'single')).toBe(false);
+    });
+
+    it('multi 模式优先读取 multi.longMemoryEnabled', () => {
+      const raw = JSON.stringify({
+        multi: { longMemoryEnabled: false },
+        planner: { longMemoryEnabled: true },
+      });
+      expect(parseLongMemoryEnabled(raw, 'multi')).toBe(false);
+      expect(parseLongMemoryEnabled(raw, 'single')).toBe(true);
+    });
+
+    it('planner 缺省时回落到 multi 与顶层字段', () => {
+      expect(
+        parseLongMemoryEnabled(JSON.stringify({ multi: { longMemoryEnabled: true } }), 'single'),
+      ).toBe(true);
+      expect(parseLongMemoryEnabled(JSON.stringify({ longMemoryEnabled: true }), 'chat')).toBe(true);
+      expect(parseLongMemoryEnabled(JSON.stringify({ longMemoryEnabled: 'yes' }), 'chat')).toBe(false);
     });
   });
 });

@@ -15,6 +15,7 @@ import { AgentRuntime } from './runtime/agent-runtime';
 import { ConversationMemoryService } from './runtime/conversation-memory.service';
 import { RuntimeAttachmentService } from './runtime/runtime-attachment.service';
 import { RuntimeKnowledgeService } from './runtime/runtime-knowledge.service';
+import { KnowledgeSearchToolService } from './runtime/knowledge-search-tool.service';
 import { RuntimePrismaRepository } from './runtime/runtime-prisma.repository';
 import { RuntimeSettingsService } from './runtime/runtime-settings.service';
 import { RuntimeToolExecutionService } from './runtime/runtime-tool-execution.service';
@@ -42,6 +43,7 @@ import { AGENT_EXECUTION_STRATEGY } from '../../shared/tokens/runtime.tokens';
     AgentRuntime,
     RuntimeAttachmentService,
     RuntimeKnowledgeService,
+    KnowledgeSearchToolService,
     RuntimeSettingsService,
     RuntimeToolExecutionService,
     ConversationMemoryService,

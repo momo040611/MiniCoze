@@ -1,6 +1,8 @@
 import {
   AgentConfig,
   ChatMessage,
+  GeneratedImageRef,
+  KnowledgeImageRef,
   RuntimeAttachment,
   RuntimeEvent,
   RuntimeRunStatus,
@@ -27,6 +29,10 @@ export interface RuntimeContext {
   usage?: TokenUsage;
   // 本次运行累计的工具调用次数，由 runtime 在转发事件时累加，随 AgentRun 落库。
   toolCallCount?: number;
+  // 照片知识库检索命中的本地图片，图生图工具可据此取参考图（无需外链）。
+  knowledgeImageRefs?: KnowledgeImageRef[];
+  // 本次运行生成的图片，随最终 assistant 消息落库供历史回显。
+  generatedImages?: GeneratedImageRef[];
 }
 
 // 运行开始时的持久化元数据（写入 AgentRun 表）。
@@ -44,7 +50,11 @@ export interface RuntimeRepository {
     usage?: TokenUsage,
     error?: string,
   ): Promise<void>;
-  appendMessage(runId: string, message: ChatMessage): Promise<void>;
+  appendMessage(
+    runId: string,
+    message: ChatMessage,
+    metadata?: Record<string, unknown>,
+  ): Promise<void>;
   getConversationHistory(
     conversationId: string,
     limit?: number,

@@ -18,6 +18,16 @@ export interface AgentDetailData {
   publishedAt?: string;
 }
 
+export type AgentVariableType = 'text' | 'number' | 'boolean';
+
+export interface AgentVariableConfig {
+  name: string;
+  type: AgentVariableType;
+  defaultValue: string;
+  scope?: string;
+  description?: string;
+}
+
 export interface PlannerConfig {
   selectedModel: string;
   knowledgeEnabled: boolean;
@@ -26,14 +36,14 @@ export interface PlannerConfig {
   workflows: string[];
   fileBoxEnabled: boolean;
   longMemoryEnabled: boolean;
-  variables: string[];
+  variables: AgentVariableConfig[];
   databases: string[];
 }
 
 export interface FlowConfig {
   nodes: Array<{ id: string; type: string; x: number; y: number }>;
   workflows: string[];
-  variables: string[];
+  variables: AgentVariableConfig[];
   databases: string[];
 }
 
@@ -59,7 +69,7 @@ export interface MultiConfig {
   plugins: string[];
   workflows: string[];
   triggers: string[];
-  variables: string[];
+  variables: AgentVariableConfig[];
   databases: string[];
   longMemoryEnabled: boolean;
 }

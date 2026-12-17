@@ -73,11 +73,39 @@ export interface KnowledgeRetrievalSummary {
   totalChunks: number;
 }
 
+// 照片知识库命中的本地图片引用：供图生图工具优先取用参考图。
+export interface KnowledgeImageRef {
+  fileId: string;
+  documentId: string;
+  documentName: string;
+  score: number;
+}
+
+// 本次运行生成的图片：随 assistant 消息落库，供返回查看历史时回显。
+export interface GeneratedImageRef {
+  fileId: string;
+  url: string;
+  prompt?: string;
+  model?: string;
+}
+
 export interface RuntimeAttachment {
   fileId: string;
   name?: string;
   mimeType?: string;
   size?: number;
+}
+
+// ── Agent 变量 ──
+export type AgentVariableType = 'text' | 'number' | 'boolean';
+
+export interface AgentVariableDefinition {
+  id?: string;
+  name: string;
+  type?: AgentVariableType | string;
+  defaultValue?: string | null;
+  scope?: string | null;
+  description?: string | null;
 }
 
 // ── 多 Agent 编排（引用式子 Agent）──
@@ -146,6 +174,10 @@ export interface AgentConfig {
   // 运行模式与结构化编排；仅 multi 模式且配置有效时编排非空。
   mode?: AgentMode;
   orchestration?: MultiOrchestration | null;
+  // Agent 级变量定义，运行时替换 systemPrompt 中的 {{变量名}} 占位符。
+  variables?: AgentVariableDefinition[];
+  // 长期记忆开关：关闭时仅按 contextLimit 截断历史，不生成/注入摘要。
+  longMemoryEnabled?: boolean;
 }
 
 // ── 流式事件 ──
@@ -302,5 +334,6 @@ export interface RunAgentCommand {
     };
     tools?: ToolDefinition[];
     knowledgeBindings?: RuntimeKnowledgeBinding[];
+    variables?: AgentVariableDefinition[];
   };
 }

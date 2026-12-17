@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import type { OrchestrationConfig, PlannerConfig, FlowConfig, MultiConfig, OpeningConfig } from '../types';
-import { parseOrchestration, serializeOrchestration, defaultPlannerConfig, defaultFlowConfig, defaultMultiConfig, defaultOpeningConfig, normalizeMultiConfig } from '../utils';
+import { parseOrchestration, serializeOrchestration, defaultPlannerConfig, defaultFlowConfig, defaultMultiConfig, defaultOpeningConfig, normalizeMultiConfig, normalizeVariables } from '../utils';
 
 interface UseOrchestrationConfigOptions {
   initialOrchestration: string;
@@ -30,14 +30,14 @@ export function useOrchestrationConfig({
 
   const parsedConfig = useMemo(() => parseOrchestration(orchestration), [orchestration]);
 
-  const plannerConfig = useMemo(
-    () => ({ ...defaultPlannerConfig(), ...parsedConfig.planner }),
-    [parsedConfig.planner],
-  );
-  const flowConfig = useMemo(
-    () => ({ ...defaultFlowConfig(), ...parsedConfig.flow }),
-    [parsedConfig.flow],
-  );
+  const plannerConfig = useMemo(() => {
+    const merged = { ...defaultPlannerConfig(), ...parsedConfig.planner };
+    return { ...merged, variables: normalizeVariables(merged.variables) };
+  }, [parsedConfig.planner]);
+  const flowConfig = useMemo(() => {
+    const merged = { ...defaultFlowConfig(), ...parsedConfig.flow };
+    return { ...merged, variables: normalizeVariables(merged.variables) };
+  }, [parsedConfig.flow]);
   const multiConfig = useMemo(
     () => normalizeMultiConfig(parsedConfig.multi),
     [parsedConfig.multi],

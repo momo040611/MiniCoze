@@ -266,7 +266,7 @@
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 16px 18px;
+  padding: 14px 16px;
   min-height: 0;
 }
 
@@ -287,14 +287,14 @@
    C — 可折叠面板（共用）
    ============================================ */
 .collapsePanel {
-  margin-bottom: 4px;
+  margin-bottom: 2px;
 }
 
 .collapseHeader {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 0;
+  padding: 8px 0;
   cursor: pointer;
   user-select: none;
   border-bottom: 1px solid transparent;
@@ -304,11 +304,32 @@
   color: #374151;
 }
 
+.collapseHeader:hover .collapseIcon {
+  color: #7c3aed;
+}
+
+.collapseHeader:focus-visible {
+  outline: 2px solid #7c3aed;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
 .collapseTitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 13px;
   font-weight: 600;
   color: #506070;
   transition: color 0.12s;
+}
+
+.collapseIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #8896a6;
+  transition: color 0.15s;
 }
 
 .collapseArrow {
@@ -334,8 +355,8 @@
 .collapseContentOpen {
   max-height: 4000px;
   opacity: 1;
-  padding-top: 8px;
-  padding-bottom: 12px;
+  padding-top: 6px;
+  padding-bottom: 8px;
 }
 
 /* ============================================
@@ -387,11 +408,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 14px;
+  padding: 10px 12px;
   background: #fafbfc;
   border: 1px solid rgba(104, 119, 144, 0.1);
   border-radius: 8px;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.configRow:hover {
+  background: #f7f8fa;
+  border-color: rgba(104, 119, 144, 0.18);
 }
 
 .configRow:last-child {
@@ -402,24 +429,49 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 }
 
 .configRowIcon {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
   background: #f3f4f6;
-  border-radius: 6px;
+  border-radius: 7px;
+  color: #667085;
   font-size: 15px;
   flex-shrink: 0;
+  transition: color 0.16s ease, background 0.16s ease;
+}
+
+.configRow:hover .configRowIcon {
+  color: #7c3aed;
+  background: #f5f3ff;
+}
+
+/* 知识库分类色调：文本=靛蓝 / 表格=青绿 / 照片=琥珀 */
+.configRowIcon.toneIndigo {
+  background: #eef2ff;
+  color: #4f46e5;
+}
+
+.configRowIcon.toneTeal {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.configRowIcon.toneAmber {
+  background: #fff7ed;
+  color: #c2410c;
 }
 
 .configRowText {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
+  min-width: 0;
 }
 
 .configRowName {
@@ -429,8 +481,9 @@
 }
 
 .configRowDesc {
-  font-size: 11px;
-  color: #8896a6;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #667085;
 }
 
 .configRowRight {
@@ -443,19 +496,19 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
-  min-width: 150px;
+  gap: 6px;
+  min-width: 132px;
 }
 
 .paramRange {
-  width: 86px;
+  width: 76px;
   height: 4px;
   accent-color: #7c3aed;
   cursor: pointer;
 }
 
 .paramNumber {
-  width: 54px;
+  width: 50px;
   height: 30px;
   padding: 0 8px;
   border: 1px solid rgba(104, 119, 144, 0.2);
@@ -524,6 +577,11 @@
   background: #f5f3ff;
 }
 
+.addBtn:focus-visible {
+  outline: 2px solid #7c3aed;
+  outline-offset: 1px;
+}
+
 /* Toggle 开关 */
 .toggleSwitch {
   position: relative;
@@ -569,6 +627,11 @@
   transform: translateX(16px);
 }
 
+.toggleSwitch input:focus-visible + .toggleSlider {
+  outline: 2px solid #7c3aed;
+  outline-offset: 2px;
+}
+
 /* 字数统计 */
 .charCount {
   display: block;
@@ -587,4 +650,19 @@
 @keyframes dropdownIn {
   from { opacity: 0; transform: translateY(-4px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+/* 减少动态效果：关闭折叠/过渡动效，保留可见内容与状态 */
+@media (prefers-reduced-motion: reduce) {
+  .collapseContent,
+  .collapseArrow,
+  .collapseTitle,
+  .collapseIcon,
+  .configRow,
+  .configRowIcon,
+  .toggleSlider,
+  .toggleSlider::before,
+  .addBtn {
+    transition-duration: 0.01ms !important;
+  }
 }

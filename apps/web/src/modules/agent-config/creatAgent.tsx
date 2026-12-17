@@ -8,7 +8,7 @@ interface CreateAgentProps {
 }
 
 const DEFAULT_AVATAR =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%232563eb'/%3E%3Ctext x='24' y='30' text-anchor='middle' fill='white' font-size='20' font-family='Arial'%3E🤖%3C/text%3E%3C/svg%3E";
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%2318202f'/%3E%3Crect x='12' y='16' width='24' height='18' rx='5' fill='none' stroke='%232dd4bf' stroke-width='3'/%3E%3Cpath d='M24 11v5' stroke='%23818cf8' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='19' cy='23' r='2' fill='%232dd4bf'/%3E%3Ccircle cx='29' cy='23' r='2' fill='%232dd4bf'/%3E%3C/svg%3E";
 export function CreateAgent({ visible, onCancel, onCreate }: CreateAgentProps) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");

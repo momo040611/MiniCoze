@@ -199,6 +199,7 @@
 
 .previewInput {
   flex: 1;
+  min-width: 0;
   padding: 8px 12px;
   border: 1px solid rgba(104, 119, 144, 0.2);
   border-radius: 8px;
@@ -247,6 +248,8 @@
   color: #fff;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: background 0.15s;
 }
@@ -264,6 +267,8 @@
   color: #cf1322;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: background 0.15s;
 }

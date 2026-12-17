@@ -4,6 +4,7 @@ import {
   PublishChannelType,
 } from '@prisma/client';
 import type {
+  AgentVariableDefinition,
   RuntimeKnowledgeBinding,
   ToolDefinition,
 } from '../../../shared/types/agent';
@@ -97,6 +98,8 @@ export interface AgentPublishSnapshot {
     tool?: ToolDefinition | null;
   }>;
   knowledges?: RuntimeKnowledgeBinding[];
+  // 旧快照没有 variables 字段；存在时必须是数组。
+  variables?: AgentVariableDefinition[];
   plugins: Array<{
     bindingId: string;
     pluginId: string;

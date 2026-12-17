@@ -22,6 +22,17 @@
   border-color: #7c3aed;
 }
 
+.modelIcon {
+  display: inline-flex;
+  align-items: center;
+  color: #8896a6;
+  transition: color 0.15s;
+}
+
+.modelTrigger:hover .modelIcon {
+  color: #7c3aed;
+}
+
 .modelName {
   flex: 1;
   font-size: 13px;

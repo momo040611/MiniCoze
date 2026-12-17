@@ -35,6 +35,7 @@ export function parseAgentPublishSnapshot(
   if (
     !Array.isArray(value.workflows) ||
     (value.knowledges !== undefined && !Array.isArray(value.knowledges)) ||
+    (value.variables !== undefined && !Array.isArray(value.variables)) ||
     !Array.isArray(value.plugins) ||
     !Array.isArray(value.channels)
   ) {

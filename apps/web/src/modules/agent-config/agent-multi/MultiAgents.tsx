@@ -11,6 +11,7 @@ import { DatabaseTags } from '../components/DatabaseTags'
 import { WorkflowSelectModal } from '../components/WorkflowSelectModal'
 import { WorkflowTags } from '../components/WorkflowTags'
 import { AddPluginModal } from '../components/AddPluginModal'
+import { VariableModal } from '../components/VariableModal'
 import { SubAgentPicker } from '../components/SubAgentPicker'
 import type { IPlugin } from '../../../api/plugins'
 import { useCanvas } from './hooks/useCanvas'
@@ -74,7 +75,9 @@ function ConfigPanel({
   setDialogFlow: (v: boolean) => void; setDatabase: (v: boolean) => void
   setPluginModalOpen: (v: boolean) => void
 }) {
+  const [variableModalOpen, setVariableModalOpen] = useState(false)
   return (
+    <>
     <div className={styles.col} style={{ flex: '0 0 320px', minWidth: 280 }}>
       <div className={styles.colHeader}>
         <h3 className={styles.colTitle}>编排</h3>
@@ -215,7 +218,23 @@ function ConfigPanel({
         <CollapsePanel title="记忆">
           <div className={styles.configRow}>
             <div className={styles.configRowInfo}><div className={styles.configRowText}><span className={styles.configRowName}>变量</span></div></div>
-            <div className={styles.configRowRight}><button className={styles.addBtn}><span>+</span></button></div>
+            <div className={styles.configRowRight}>
+              {config.variables.length > 0 && (
+                <span
+                  className={styles.configRowCount}
+                  title={config.variables.map((v) => v.name).join('、')}
+                >
+                  {config.variables.length} 个变量
+                </span>
+              )}
+              <button
+                className={styles.addBtn}
+                aria-label="添加变量"
+                onClick={() => setVariableModalOpen(true)}
+              >
+                <span>+</span>
+              </button>
+            </div>
           </div>
           <div className={styles.configRow}>
             <div className={styles.configRowInfo}><div className={styles.configRowText}><span className={styles.configRowName}>知识库</span></div></div>
@@ -228,7 +247,7 @@ function ConfigPanel({
             </div>
           </div>
           <div className={styles.configRow}>
-            <div className={styles.configRowInfo}><div className={styles.configRowText}><span className={styles.configRowName}>长期记忆</span></div></div>
+            <div className={styles.configRowInfo}><div className={styles.configRowText}><span className={styles.configRowName}>长期记忆</span><span className={styles.configRowDesc}>超出上下文的历史消息将自动摘要，跨轮次保留上下文</span></div></div>
             <div className={styles.configRowRight}>
               <label className={styles.toggleSwitch}>
                 <input type="checkbox" checked={config.longMemoryEnabled} onChange={(e) => onConfigChange({ ...config, longMemoryEnabled: e.target.checked })} />
@@ -243,6 +262,13 @@ function ConfigPanel({
         </CollapsePanel>
       </div>
     </div>
+    <VariableModal
+      visible={variableModalOpen}
+      variables={config.variables}
+      onClose={() => setVariableModalOpen(false)}
+      onSave={(next) => onConfigChange({ ...config, variables: next })}
+    />
+    </>
   )
 }
 

@@ -24,6 +24,7 @@ const SUMMARY_PROMPT = [
 //   运行时以 system 消息形式注入「历史摘要」，配合最近 contextLimit 条消息。
 // - 摘要带游标（memorySummaryCount）：只对新落入截断区的消息增量总结，避免重复开销。
 // - 摘要失败不阻断运行：记日志后按无摘要降级。
+// - longMemoryEnabled=false 时只按 contextLimit 截断最近消息，不读写摘要、不调摘要 LLM。
 @Injectable()
 export class ConversationMemoryService {
   private readonly logger = new Logger(ConversationMemoryService.name);
@@ -36,6 +37,7 @@ export class ConversationMemoryService {
   async buildMemory(
     context: RuntimeContext,
     contextLimit: number,
+    longMemoryEnabled = true,
   ): Promise<ConversationMemoryState> {
     const allMessages = await this.loadDialogMessages(context.conversationId);
 
@@ -46,6 +48,11 @@ export class ConversationMemoryService {
 
     const olderCount = allMessages.length - contextLimit;
     const recentMessages = allMessages.slice(olderCount);
+
+    // 长期记忆关闭：只做窗口截断，不读取/生成摘要。
+    if (!longMemoryEnabled) {
+      return { recentMessages, memoryMessage: null };
+    }
 
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: context.conversationId },

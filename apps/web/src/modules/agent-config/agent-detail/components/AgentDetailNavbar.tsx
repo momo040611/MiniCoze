@@ -51,9 +51,7 @@ export function AgentDetailNavbar({
         </button>
         <img src={agentAvatar} alt={agentName} className={styles.navAvatar} />
         <span className={styles.navName}>{agentName}</span>
-        {!isPublished && (
-          <button onClick={onEdit} className={styles.editBtn} title="编辑">✎</button>
-        )}
+        <button onClick={onEdit} className={styles.editBtn} title="编辑名称、头像与介绍">✎</button>
         {isPublished && (
           <span className={styles.publishedBadge}>已发布</span>
         )}

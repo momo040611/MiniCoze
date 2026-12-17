@@ -1,6 +1,30 @@
 import { http, type ApiEnvelope } from '../http';
+import { uploadAgentAvatar } from '../files';
 import { getCurrentWorkspaceId } from '../workspace';
 import { DEFAULT_AGENT_MODEL } from './model-options';
+
+/**
+ * 头像入库前归一化：把组件用 FileReader 读出的 base64 data URL 走文件接口上传，
+ * 换成后端可接受的短 URL。后端 avatarUrl 有 @MaxLength(500)，base64 图片动辄几万字符会校验失败。
+ * 已经是 http(s) 链接或空值时原样返回；上传失败则抛出，让调用方提示用户。
+ */
+async function normalizeAvatarForSave(avatar: string | undefined): Promise<string | undefined> {
+  if (!avatar) return avatar;
+  const match = /^data:(image\/[\w.+-]+);base64,(.+)$/s.exec(avatar);
+  if (!match) return avatar;
+
+  const mime = match[1];
+  const ext = mime.split('/')[1]?.replace('jpeg', 'jpg') ?? 'png';
+  const binary = atob(match[2]);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  const file = new File([bytes], `avatar.${ext}`, { type: mime });
+  const workspaceId = await getCurrentWorkspaceId();
+
+  const url = await uploadAgentAvatar(file, workspaceId);
+  if (!url) throw new Error('头像上传失败，请重试');
+  return url;
+}
 
 interface BackendAgent {
   id: string;
@@ -155,11 +179,13 @@ export async function createAgent(params: {
 }): Promise<AgentConfig> {
   const workspaceId = await getCurrentWorkspaceId();
 
+  const avatarUrl = await normalizeAvatarForSave(params.avatar);
+
   const res = await http.post<ApiEnvelope<BackendAgent>>('agents', {
     workspaceId,
     name: params.name,
     description: params.description || undefined,
-    avatarUrl: params.avatar || undefined,
+    avatarUrl: avatarUrl || undefined,
     systemPrompt: '',
     model: params.model ?? DEFAULT_AGENT_MODEL,
     workspaceModelId: params.workspaceModelId,
@@ -218,6 +244,35 @@ export async function deleteAgent(id: string): Promise<void> {
   clearLegacyExtra(id);
 }
 
+export interface AgentVariableDto {
+  id?: string;
+  name: string;
+  type?: 'text' | 'number' | 'boolean' | string;
+  defaultValue?: string | null;
+  scope?: string | null;
+  description?: string | null;
+}
+
+export async function getAgentVariables(
+  agentId: string,
+): Promise<AgentVariableDto[]> {
+  const res = await http.get<ApiEnvelope<AgentVariableDto[]>>(
+    `agents/${agentId}/variables`,
+  );
+  return Array.isArray(res.data) ? res.data : [];
+}
+
+export async function replaceAgentVariables(
+  agentId: string,
+  variables: AgentVariableDto[],
+): Promise<AgentVariableDto[]> {
+  const res = await http.put<ApiEnvelope<AgentVariableDto[]>>(
+    `agents/${agentId}/variables`,
+    { variables },
+  );
+  return Array.isArray(res.data) ? res.data : [];
+}
+
 export async function updateAgent(
   id: string,
   patch: Partial<
@@ -240,7 +295,9 @@ export async function updateAgent(
   const backendPatch: Record<string, unknown> = {};
   if (patch.name !== undefined) backendPatch.name = patch.name;
   if (patch.description !== undefined) backendPatch.description = patch.description;
-  if (patch.avatar !== undefined) backendPatch.avatarUrl = patch.avatar;
+  if (patch.avatar !== undefined) {
+    backendPatch.avatarUrl = await normalizeAvatarForSave(patch.avatar);
+  }
   if (patch.persona !== undefined) backendPatch.systemPrompt = patch.persona;
   if (patch.model !== undefined) backendPatch.model = patch.model;
   // null 表示回到「系统默认」：后端 @IsOptional 会跳过校验，Prisma 写入 null 清空引用。

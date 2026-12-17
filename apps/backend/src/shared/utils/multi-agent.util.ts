@@ -68,6 +68,42 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
+/**
+ * 解析长期记忆开关：multi 模式优先 multi.longMemoryEnabled，否则回落 planner.longMemoryEnabled，
+ * 缺省/脏数据一律 false（不生成、不注入摘要）。
+ */
+export function parseLongMemoryEnabled(
+  raw: string | null | undefined,
+  mode?: string | null,
+): boolean {
+  if (!raw || typeof raw !== 'string') return false;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return false;
+  }
+  if (!isRecord(parsed)) return false;
+  const multi = isRecord(parsed.multi) ? parsed.multi : null;
+  const planner = isRecord(parsed.planner) ? parsed.planner : null;
+  if (
+    mode === 'multi' &&
+    typeof multi?.longMemoryEnabled === 'boolean'
+  ) {
+    return multi.longMemoryEnabled;
+  }
+  if (typeof planner?.longMemoryEnabled === 'boolean') {
+    return planner.longMemoryEnabled;
+  }
+  if (typeof multi?.longMemoryEnabled === 'boolean') {
+    return multi.longMemoryEnabled;
+  }
+  if (typeof parsed.longMemoryEnabled === 'boolean') {
+    return parsed.longMemoryEnabled;
+  }
+  return false;
+}
+
 /** 从解析后的 multi 配置中规整出 SubAgentRef[]：去重、校验 agentId、order 连续。 */
 function normalizeSubAgents(multiRaw: unknown): SubAgentRef[] {
   const multi = isRecord(multiRaw) ? multiRaw : {};

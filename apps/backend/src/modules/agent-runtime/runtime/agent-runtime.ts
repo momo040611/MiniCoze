@@ -12,6 +12,7 @@ import type {
   ToolExecutor,
 } from '../../../shared/types/runtime';
 import { AGENT_EXECUTION_STRATEGY } from '../../../shared/tokens/runtime.tokens';
+import { applyAgentVariables } from '../../../shared/utils/agent-variables.util';
 import { AgentConfigFactory } from './agent-config.factory';
 import { ConversationMemoryService } from './conversation-memory.service';
 import { RunControlService } from '../run-control.service';
@@ -108,11 +109,12 @@ export class AgentRuntime {
         source: command.source ?? (command.publicAccess ? 'PUBLIC' : 'CHAT'),
         model: agentConfig.model,
       });
-      // 长期记忆：历史超过 contextLimit 时把截断部分增量摘要，
-      // 以 system 消息注入「历史摘要」；未超出则全量注入。
+      // 长期记忆：仅在开关开启且历史超过 contextLimit 时把截断部分增量摘要，
+      // 以 system 消息注入「历史摘要」；关闭时仅按 contextLimit 截断。
       const memory = await this.conversationMemoryService.buildMemory(
         context,
         agentConfig.contextLimit,
+        agentConfig.longMemoryEnabled ?? false,
       );
       context.history = memory.recentMessages;
       yield { type: 'run.created', runId, conversationId };
@@ -129,6 +131,8 @@ export class AgentRuntime {
           context,
           query: command.message,
         });
+      // 照片知识库命中的本地图片写入 context，供图生图工具在模型未显式传参时兜底取用。
+      context.knowledgeImageRefs = knowledgeResult.imageRefs;
       const knowledgeSummary = knowledgeResult.summary;
       if (!knowledgeSummary.bound) {
         yield {
@@ -157,7 +161,7 @@ export class AgentRuntime {
           context,
         });
       const messages = this.composeMessages(
-        agentConfig.systemPrompt,
+        applyAgentVariables(agentConfig.systemPrompt, agentConfig.variables),
         knowledgeResult.message,
         attachmentMessage,
         memory.memoryMessage,
@@ -199,10 +203,18 @@ export class AgentRuntime {
         messages,
         generatedMessageStart,
       );
-      await this.repository.appendMessage(runId, {
-        role: 'assistant',
-        content: answer,
-      });
+      // 本次运行生成的图片随最终 assistant 消息落库，供返回查看历史时回显。
+      const generatedImagesMetadata = context.generatedImages?.length
+        ? { generatedImages: context.generatedImages }
+        : undefined;
+      await this.repository.appendMessage(
+        runId,
+        {
+          role: 'assistant',
+          content: answer,
+        },
+        generatedImagesMetadata,
+      );
       context.status = 'completed';
       await this.repository.updateRunStatus(runId, 'completed', context.usage);
       yield { type: 'run.completed', runId, usage: context.usage };
