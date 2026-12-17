@@ -1,5 +1,6 @@
 import { BuiltinPluginExecutor } from './builtin-plugin.executor';
 import { BingWebSearchClient } from '../builtin/bing-web-search.client';
+import { ImageGenerationClient } from '../builtin/image-generation.client';
 import { ImageUnderstandingClient } from '../builtin/image-understanding.client';
 import { LinkReaderClient } from '../builtin/link-reader.client';
 
@@ -22,6 +23,10 @@ describe('BuiltinPluginExecutor', () => {
     analyzeChartData,
     describeScene,
   } as unknown as jest.Mocked<ImageUnderstandingClient>;
+  const generateTextToImage = jest.fn();
+  const imageGenerationClient = {
+    generateTextToImage,
+  } as unknown as jest.Mocked<ImageGenerationClient>;
   const fetchFullContent = jest.fn();
   const cleanWebContent = jest.fn();
   const parseArticle = jest.fn();
@@ -38,6 +43,7 @@ describe('BuiltinPluginExecutor', () => {
     executor = new BuiltinPluginExecutor(
       bingWebSearchClient,
       imageUnderstandingClient,
+      imageGenerationClient,
       linkReaderClient,
     );
   });

@@ -73,4 +73,24 @@ export default () => ({
     timeoutMs: Number(process.env.LINK_READER_TIMEOUT_MS ?? 15000),
     maxChars: Number(process.env.LINK_READER_MAX_CHARS ?? 20000),
   },
+  imageGeneration: {
+    // 默认复用已充值的 SiliconFlow（EMBEDDING_API_KEY），也允许独立覆盖。
+    apiKey:
+      process.env.IMAGE_GENERATION_API_KEY ?? process.env.EMBEDDING_API_KEY,
+    baseUrl:
+      process.env.IMAGE_GENERATION_BASE_URL ?? 'https://api.siliconflow.cn/v1',
+    model:
+      process.env.IMAGE_GENERATION_MODEL ?? 'Qwen/Qwen-Image-Edit-2509',
+    timeoutMs: Number(process.env.IMAGE_GENERATION_TIMEOUT_MS ?? 90000),
+    imageSize: process.env.IMAGE_GENERATION_SIZE ?? '1024x1024',
+    steps: Number(process.env.IMAGE_GENERATION_STEPS ?? 30),
+    // 允许模型通过参数覆盖的白名单，防止模型名注入。
+    modelWhitelist: (
+      process.env.IMAGE_GENERATION_MODEL_WHITELIST ??
+      'Qwen/Qwen-Image-Edit-2509,Qwen/Qwen-Image,Kwai-Kolors/Kolors,black-forest-labs/FLUX.1-schnell'
+    )
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean),
+  },
 });

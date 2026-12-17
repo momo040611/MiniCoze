@@ -386,4 +386,65 @@ export const BUILTIN_PLUGIN_DEFINITIONS: BuiltinPluginDefinition[] = [
       },
     ],
   },
+  {
+    code: 'image_generation',
+    name: '图片生成',
+    description:
+      '根据文字描述生成图片，支持插画、产品配图、海报背景等场景，生成结果会以图片形式展示。',
+    version: 'v1.0.0',
+    tools: [
+      {
+        code: 'text_to_image',
+        name: '文生图',
+        description:
+          '生成一张图片并返回可展示的图片地址与文件 ID。当用户要求画图、生成图片、配图时调用。支持图生图：传入 image 参考图 URL 时，会参考该图的外貌/风格生成，用于把已有角色转成指定画风。',
+        handler: 'text_to_image',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            prompt: { type: 'string' },
+            negativePrompt: {
+              type: 'string',
+              description:
+                '反向提示词：不希望画面出现的元素，用英文逗号分隔，如 multiple characters, text, watermark, blurry。',
+            },
+            imageSize: {
+              type: 'string',
+              enum: ['1024x1024', '1024x1792', '1792x1024'],
+            },
+            steps: {
+              type: 'integer',
+              description:
+                '推理步数（1-100）。图生图保留角色身份建议 40-50，步数越高细节越稳定但耗时更长。',
+            },
+            seed: { type: 'integer' },
+            image: {
+              type: 'string',
+              description:
+                '可选参考图 URL（http/https），或平台内部文件地址 /api/files/:fileId/content。提供后走图生图，会保留参考图中角色的外貌特征。',
+            },
+            imageFileId: {
+              type: 'string',
+              description:
+                '本地图片文件 ID。优先使用照片知识库检索返回的 imageFileId；提供后后端读取该文件转 base64 作为参考图，无需外链。',
+            },
+          },
+          required: ['prompt'],
+        },
+        outputSchema: {
+          type: 'object',
+          properties: {
+            imageUrl: { type: 'string' },
+            fileId: { type: 'string' },
+            model: { type: 'string' },
+            prompt: { type: 'string' },
+            imageSize: { type: 'string' },
+            steps: { type: 'integer' },
+            seed: { type: 'integer' },
+            referenceImage: { type: 'string', nullable: true },
+          },
+        },
+      },
+    ],
+  },
 ];

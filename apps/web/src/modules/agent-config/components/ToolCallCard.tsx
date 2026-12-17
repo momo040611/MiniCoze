@@ -65,8 +65,20 @@ function JsonBlock({ data, label }: { data: unknown; label: string }) {
   );
 }
 
+/** 判断工具结果是否为文生图结果（含可展示的图片地址）。 */
+function getGeneratedImage(result: unknown): string | null {
+  if (!result || typeof result !== 'object') return null;
+  const candidate = result as { imageUrl?: unknown };
+  return typeof candidate.imageUrl === 'string' && candidate.imageUrl
+    ? candidate.imageUrl
+    : null;
+}
+
 export function ToolCallCard({ data }: Props) {
   const [collapsed, setCollapsed] = useState(false);
+
+  const generatedImageUrl =
+    data.status === 'success' ? getGeneratedImage(data.result) : null;
 
   const statusIcon = {
     executing: <LoadingOutlined style={{ color: '#1677ff' }} />,
@@ -106,6 +118,23 @@ export function ToolCallCard({ data }: Props) {
       {!collapsed && (
         <div className={styles.toolBody}>
           <JsonBlock data={data.args} label="调用参数" />
+          {generatedImageUrl && (
+            <div className={styles.toolSection}>
+              <div className={styles.toolSectionLabel}>生成图片</div>
+              <a
+                href={generatedImageUrl}
+                target="_blank"
+                rel="noreferrer"
+                className={styles.generatedImageLink}
+              >
+                <img
+                  src={generatedImageUrl}
+                  alt="生图结果"
+                  className={styles.generatedImage}
+                />
+              </a>
+            </div>
+          )}
           {data.status === 'success' && data.result !== undefined && (
             <JsonBlock data={data.result} label="返回结果" />
           )}

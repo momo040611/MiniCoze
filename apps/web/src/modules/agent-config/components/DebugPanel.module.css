@@ -139,3 +139,17 @@
   cursor: pointer;
   padding: 4px 0;
 }
+.generatedImageLink {
+  display: inline-block;
+  max-width: 100%;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.generatedImage {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  border-radius: 8px;
+  border: 1px solid #e5e7eb;
+  background: #f8fafc;
+}

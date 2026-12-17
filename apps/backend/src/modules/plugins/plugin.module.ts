@@ -5,6 +5,7 @@ import { WorkspaceModule } from '../workspace/workspace.module';
 import { SsrfGuard } from '../../common/utils/ssrf-guard';
 import { AgentPluginBindingController } from './agent-plugin-binding.controller';
 import { BingWebSearchClient } from './builtin/bing-web-search.client';
+import { ImageGenerationClient } from './builtin/image-generation.client';
 import { ImageUnderstandingClient } from './builtin/image-understanding.client';
 import { LinkReaderClient } from './builtin/link-reader.client';
 import { AgentPluginBindingService } from './agent-plugin-binding.service';
@@ -39,6 +40,7 @@ import { PluginSchemaValidator } from './validators/plugin-schema.validator';
     PluginMaskerService,
     BingWebSearchClient,
     ImageUnderstandingClient,
+    ImageGenerationClient,
     LinkReaderClient,
     BuiltinPluginExecutor,
     HttpPluginExecutor,
@@ -56,6 +58,7 @@ import { PluginSchemaValidator } from './validators/plugin-schema.validator';
     PluginMaskerService,
     BingWebSearchClient,
     ImageUnderstandingClient,
+    ImageGenerationClient,
     LinkReaderClient,
     BuiltinPluginExecutor,
     HttpPluginExecutor,

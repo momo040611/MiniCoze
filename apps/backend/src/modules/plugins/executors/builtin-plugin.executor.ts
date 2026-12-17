@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { BingWebSearchClient } from '../builtin/bing-web-search.client';
+import { ImageGenerationClient } from '../builtin/image-generation.client';
 import { ImageUnderstandingClient } from '../builtin/image-understanding.client';
 import { LinkReaderClient } from '../builtin/link-reader.client';
 import type { RuntimeContext } from '../../../shared/types/runtime';
@@ -16,6 +17,7 @@ export class BuiltinPluginExecutor {
   constructor(
     private readonly bingWebSearchClient: BingWebSearchClient,
     private readonly imageUnderstandingClient: ImageUnderstandingClient,
+    private readonly imageGenerationClient: ImageGenerationClient,
     private readonly linkReaderClient: LinkReaderClient,
   ) {
     this.register('echo_text', (args) => ({
@@ -142,6 +144,32 @@ export class BuiltinPluginExecutor {
               : undefined,
           question:
             typeof args.question === 'string' ? args.question : undefined,
+        },
+        context,
+      ),
+    );
+    this.register('text_to_image', (args, context) =>
+      this.imageGenerationClient.generateTextToImage(
+        {
+          prompt: typeof args.prompt === 'string' ? args.prompt : undefined,
+          negativePrompt:
+            typeof args.negativePrompt === 'string'
+              ? args.negativePrompt
+              : undefined,
+          imageSize:
+            args.imageSize === '1024x1024' ||
+            args.imageSize === '1024x1792' ||
+            args.imageSize === '1792x1024'
+              ? args.imageSize
+              : undefined,
+          steps: typeof args.steps === 'number' ? args.steps : undefined,
+          seed: typeof args.seed === 'number' ? args.seed : undefined,
+          model: typeof args.model === 'string' ? args.model : undefined,
+          // 图生图参考图 URL —— 必须透传，否则 Qwen-Image-Edit 会报 Missing required key 'image'。
+          image: typeof args.image === 'string' ? args.image : undefined,
+          // 照片知识库命中的本地图片 ID，优先于外部 URL 作为参考图。
+          imageFileId:
+            typeof args.imageFileId === 'string' ? args.imageFileId : undefined,
         },
         context,
       ),

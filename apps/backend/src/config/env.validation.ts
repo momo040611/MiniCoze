@@ -154,6 +154,37 @@ class EnvironmentVariables {
   @IsInt()
   @Min(1000)
   LINK_READER_MAX_CHARS = 20000;
+
+  @IsString()
+  @IsOptional()
+  IMAGE_GENERATION_API_KEY?: string;
+
+  @IsString()
+  @IsOptional()
+  IMAGE_GENERATION_BASE_URL = 'https://api.siliconflow.cn/v1';
+
+  @IsString()
+  @IsOptional()
+  IMAGE_GENERATION_MODEL = 'Qwen/Qwen-Image-Edit-2509';
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1000)
+  IMAGE_GENERATION_TIMEOUT_MS = 90000;
+
+  @IsString()
+  @IsOptional()
+  IMAGE_GENERATION_SIZE = '1024x1024';
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  IMAGE_GENERATION_STEPS = 30;
+
+  @IsString()
+  @IsOptional()
+  IMAGE_GENERATION_MODEL_WHITELIST =
+    'Qwen/Qwen-Image-Edit-2509,Qwen/Qwen-Image,Kwai-Kolors/Kolors,black-forest-labs/FLUX.1-schnell';
 }
 
 export function validateEnv(config: Record<string, unknown>) {

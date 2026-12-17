@@ -369,13 +369,30 @@ export class PluginService {
         pluginId,
       },
       select: {
+        id: true,
         code: true,
       },
     });
-    const existingToolCodeSet = new Set(existingTools.map((tool) => tool.code));
+    const existingToolByCode = new Map(
+      existingTools.map((tool) => [tool.code, tool.id]),
+    );
 
     for (const tool of definition.tools) {
-      if (existingToolCodeSet.has(tool.code)) {
+      const existingToolId = existingToolByCode.get(tool.code);
+      if (existingToolId) {
+        // 内置工具的 schema 会随版本迭代（如生图工具新增 imageFileId）。
+        // 老 workspace 已存在的工具必须同步定义，否则模型看不到新参数。
+        // 只覆盖内置定义字段，status 保留用户当前启用/禁用状态。
+        await this.prisma.pluginTool.update({
+          where: { id: existingToolId },
+          data: {
+            name: tool.name,
+            description: tool.description,
+            inputSchema: tool.inputSchema as Prisma.InputJsonValue,
+            outputSchema: tool.outputSchema as Prisma.InputJsonValue,
+            meta: { handler: tool.handler },
+          },
+        });
         continue;
       }
 
