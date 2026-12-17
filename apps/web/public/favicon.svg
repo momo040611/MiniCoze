@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title desc">
+  <title id="title">MiniCoze</title>
+  <desc id="desc">深色圆角底上的青绿 M 字母，笔画端点为紫色编排节点</desc>
+  <rect width="64" height="64" rx="16" fill="#18202f" />
+  <path d="M18 46 V20 L32 40 L46 20 V46" fill="none" stroke="#2dd4bf" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="18" cy="20" r="3.5" fill="#818cf8" />
+  <circle cx="46" cy="20" r="3.5" fill="#818cf8" />
+  <circle cx="32" cy="40" r="3" fill="#ffffff" />
+</svg>

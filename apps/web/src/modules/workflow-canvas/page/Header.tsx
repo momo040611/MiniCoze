@@ -52,7 +52,7 @@ function Header({ workflow, saveStatus = 'idle', lastSavedAt, onPublish, onShowH
           </button>
         </div>
 
-        <img className={styles.logo} src="/favicon.png" alt="" />
+        <img className={styles.logo} src="/favicon.svg" alt="" />
 
         <div className={styles.workflowinfo}>
           <div className={styles.workflowinfoTop}>

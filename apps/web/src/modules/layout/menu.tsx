@@ -6,7 +6,6 @@ import {
   DeploymentUnitOutlined,
   HomeOutlined,
   MessageOutlined,
-  NodeIndexOutlined,
   RocketOutlined,
   SettingOutlined,
 } from '@ant-design/icons';
@@ -43,27 +42,12 @@ export const appMenuItems: AppMenuItem[] = [
     label: '工作流',
     path: '/workflows',
     icon: <DeploymentUnitOutlined />,
-    children: [
-      {
-        key: 'workflows.list',
-        label: '工作流管理',
-        path: '/workflows',
-        icon: <NodeIndexOutlined />,
-      },
-    ],
   },
   {
     key: 'knowledge-bases',
     label: '知识库',
+    path: '/knowledge',
     icon: <BookOutlined />,
-    children: [
-      {
-        key: 'knowledge-bases.detail',
-        label: '知识库详情',
-        path: '/knowledge',
-        icon: <BookOutlined />,
-      },
-    ],
   },
   {
     key: 'plugins',

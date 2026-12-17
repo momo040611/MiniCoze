@@ -35,9 +35,15 @@
   display: grid;
   place-items: center;
   border-radius: 10px;
-  color: var(--sidebar-brand-icon-color);
-  background: var(--sidebar-brand-icon-bg);
+  overflow: hidden;
   box-shadow: 0 8px 18px var(--sidebar-brand-icon-shadow);
+}
+
+.brandIconImg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
 }
 
 .brandText {

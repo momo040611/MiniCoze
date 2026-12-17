@@ -7,7 +7,6 @@ import {
   LogoutOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
-  RobotOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import { logout } from '../../api/auth';
@@ -167,7 +166,7 @@ export function AppLayout() {
           <div className={styles.sidebarTop}>
             <div className={styles.brand}>
               <div className={styles.brandIcon}>
-                <RobotOutlined />
+                <img src="/favicon.svg" alt="" className={styles.brandIconImg} />
               </div>
               <span className={styles.brandText}>AI Agent 平台</span>
             </div>
