@@ -10,6 +10,14 @@ export interface ChatAttachment {
   isImage: boolean;
 }
 
+/** 消息里回显的 AI 生成图片（从 assistant 消息 metadata 解析）。 */
+export interface GeneratedImage {
+  fileId: string;
+  url: string;
+  prompt?: string;
+  model?: string;
+}
+
 export interface ChatMessage {
   kind: 'message';
   id: string;
@@ -18,6 +26,7 @@ export interface ChatMessage {
   time: string;
   status: 'sending' | 'streaming' | 'success' | 'failed';
   attachments: ChatAttachment[];
+  generatedImages?: GeneratedImage[];
   agentName?: string;
   agentIcon?: string;
   messageId?: string;

@@ -1,6 +1,6 @@
 import type { BackendMessage, ConversationDetail } from '../../api/homepage';
 import { formatFileSize } from '../homepage/utils/format';
-import type { ChatAttachment, ChatMessage } from './types';
+import type { ChatAttachment, ChatMessage, GeneratedImage } from './types';
 
 function parseAttachment(value: unknown): ChatAttachment | null {
   if (!value || typeof value !== 'object') return null;
@@ -34,6 +34,32 @@ export function parseMessageAttachments(metadata: unknown): ChatAttachment[] {
     .filter((item): item is ChatAttachment => item !== null);
 }
 
+function parseGeneratedImage(value: unknown): GeneratedImage | null {
+  if (!value || typeof value !== 'object') return null;
+  const item = value as Record<string, unknown>;
+  if (typeof item.fileId !== 'string' || typeof item.url !== 'string') {
+    return null;
+  }
+  return {
+    fileId: item.fileId,
+    url: item.url,
+    ...(typeof item.prompt === 'string' ? { prompt: item.prompt } : {}),
+    ...(typeof item.model === 'string' ? { model: item.model } : {}),
+  };
+}
+
+/** 解析 assistant 消息 metadata 里的生成图片，供历史回显。 */
+export function parseGeneratedImages(metadata: unknown): GeneratedImage[] {
+  if (!metadata || typeof metadata !== 'object' || !('generatedImages' in metadata)) {
+    return [];
+  }
+  const images = (metadata as { generatedImages?: unknown }).generatedImages;
+  if (!Array.isArray(images)) return [];
+  return images
+    .map(parseGeneratedImage)
+    .filter((item): item is GeneratedImage => item !== null);
+}
+
 export function mapBackendMessage(
   message: BackendMessage,
   agent: ConversationDetail['agent'],
@@ -52,6 +78,7 @@ export function mapBackendMessage(
     status: message.errorMessage ? 'failed' : 'success',
     errorText: message.errorMessage ?? undefined,
     attachments: parseMessageAttachments(message.metadata),
+    generatedImages: parseGeneratedImages(message.metadata),
     agentName: message.role === 'ASSISTANT' ? agent?.name : undefined,
     agentIcon: message.role === 'ASSISTANT' ? agent?.avatarUrl ?? undefined : undefined,
   };

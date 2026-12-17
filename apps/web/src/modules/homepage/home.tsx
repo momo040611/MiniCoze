@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import { Select, Input, Button, Skeleton, Empty, message, Modal, Avatar } from 'antd'
 import {
   PaperClipOutlined, SendOutlined, CloseOutlined, PlusOutlined,
@@ -8,9 +7,7 @@ import {
   DownOutlined, PauseOutlined,
 } from '@ant-design/icons'
 import styles from './home.module.css'
-import { getConversations, deleteConversation } from '../../api/homepage'
-import type { Conversation } from '../../api/homepage'
-import { getAgentList } from '../../api/agent-config'
+import { deleteConversation } from '../../api/homepage'
 import { ToolCallCard } from '../agent-config/components/ToolCallCard'
 import { SubAgentCard } from '../agent-config/components/SubAgentCard'
 import { DebugInfoPanel } from '../agent-config/components/DebugInfoPanel'
@@ -18,15 +15,9 @@ import { KnowledgeStatus } from '../agent-config/components/KnowledgeStatus'
 import { MarkdownRenderer } from './components/chat/MarkdownRenderer'
 import { copyToClipboard } from '../../utils/clipboard'
 import { ChatAttachmentList } from '../chat/components/ChatAttachmentList'
-import { useAgentChat } from '../chat/hooks/useAgentChat'
+import { useChatSession } from '../chat/chat-session-store'
 import { CHAT_ATTACHMENT_ACCEPT, MAX_CHAT_ATTACHMENTS, useChatAttachments } from '../chat/hooks/useChatAttachments'
 import type { ChatItem } from '../chat/types'
-
-// 智能体会话缓存
-interface AgentSessionState {
-  conversationId: string | null;
-  messages: ChatItem[];
-}
 
 const NavPlaceholderText = '请输入指令...'
 
@@ -38,40 +29,40 @@ interface QuotedMessage {
   agentName?: string;
 }
 
-function getAgentKnowledgeBaseId(orchestration: string) {
-  try {
-    const parsed = JSON.parse(orchestration || '{}') as {
-      planner?: { databases?: unknown };
-    };
-    return Array.isArray(parsed.planner?.databases) && parsed.planner.databases.length > 0
-      ? String(parsed.planner.databases[0])
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 export function HomepageIndex() {
-  const [searchParams] = useSearchParams();
+  const {
+    messages,
+    setMessages,
+    conversationId,
+    sending,
+    currentRunId,
+    currentLatency,
+    currentUsage,
+    currentToolCalls,
+    knowledgeEvent,
+    sendMessage: sendChatMessage,
+    stopChat,
+    loadConversations,
+    loadConversationMessages,
+    startNewConversation,
+    selectedAgent,
+    allAgents,
+    agentLoadError,
+    loadAgents,
+    conversations,
+    loadingConversations,
+    handleAgentSwitch,
+  } = useChatSession()
 
   const [inputValue, setInputValue] = useState('')
   const chatEndRef = useRef<HTMLDivElement>(null)
   const chatListRef = useRef<HTMLDivElement>(null)
   const [showScrollBottom, setShowScrollBottom] = useState(false)
-  const [allAgents, setAllAgents] = useState<{ id: string; name: string; icon: string; persona: string; model: string; temperature: number; orchestration: string }[]>([])
-  const [selectedAgent, setSelectedAgent] = useState<{ id: string; name: string; icon: string; persona: string; model: string; temperature: number; orchestration: string } | null>(null)
-  const [agentLoadError, setAgentLoadError] = useState(false)
-  const [conversations, setConversations] = useState<Conversation[]>([])
-  const [loadingConversations, setLoadingConversations] = useState(true)
   const [historyOpen, setHistoryOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [knowledgeDismissed, setKnowledgeDismissed] = useState(false)
   const lastUserMessageRef = useRef('')
-  const loadConversationsRef = useRef<() => void>(() => undefined)
-  const handleChatRunFinished = useCallback(() => {
-    loadConversationsRef.current()
-  }, [])
   const {
     selectedAttachments,
     readyAttachments,
@@ -83,150 +74,17 @@ export function HomepageIndex() {
     firstFailedError,
     isFull: attachmentsFull,
   } = useChatAttachments()
-  const {
-    items: messages,
-    setItems: setMessages,
-    conversationId,
-    sending,
-    currentRunId,
-    currentLatency,
-    currentUsage,
-    currentToolCalls,
-    knowledgeEvent,
-    sendMessage: sendChatMessage,
-    stop: stopChat,
-    loadConversation: loadChatConversation,
-    replaceSession,
-    startNewConversation,
-  } = useAgentChat({
-    agentId: selectedAgent?.id ?? null,
-    preview: false,
-    model: selectedAgent?.model,
-    systemPrompt: selectedAgent?.persona,
-    temperature: selectedAgent?.temperature,
-    maxTokens: 4096,
-    knowledgeBaseId: selectedAgent ? getAgentKnowledgeBaseId(selectedAgent.orchestration) : undefined,
-    agentName: selectedAgent?.name,
-    agentIcon: selectedAgent?.icon,
-    appendErrorItems: true,
-    onRunFinished: handleChatRunFinished,
-  })
-
-  // 流式输出渲染节流：使用 rAF 批量更新
 
   // 用户是否主动向上滚动（用于控制自动滚动）
   const userScrolledUpRef = useRef(false)
   // 上次滚动位置，用于检测滚动方向
   const lastScrollTopRef = useRef(0)
 
-  const agentSessionsRef = useRef<Map<string, AgentSessionState>>(new Map())
-
-
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null)
   const [editText, setEditText] = useState('')
 
   // 引用消息状态
   const [quotedMessage, setQuotedMessage] = useState<QuotedMessage | null>(null)
-
-  const loadConversationMessages = useCallback(async (convId: string) => {
-    await loadChatConversation(convId)
-  }, [loadChatConversation])
-
-  const loadConversations = useCallback((options?: { autoOpenLatest?: boolean }) => {
-    if (!selectedAgent) return Promise.resolve([] as Conversation[])
-    setLoadingConversations(true)
-
-    return getConversations(selectedAgent.id)
-      .then(async (data) => {
-        const list = Array.isArray(data) ? data : []
-        setConversations(list)
-
-        if (options?.autoOpenLatest) {
-          const latest = list[0]
-          if (latest) {
-            await loadConversationMessages(latest.id)
-          } else {
-            startNewConversation()
-          }
-        }
-
-        return list
-      })
-      .catch((err) => {
-        console.error(err)
-        message.error('加载历史对话失败，请稍后重试')
-        return []
-      })
-      .finally(() => {
-        setLoadingConversations(false)
-      })
-  }, [loadConversationMessages, selectedAgent, startNewConversation])
-
-  loadConversationsRef.current = () => {
-    void loadConversations()
-  }
-
-  const loadAgents = useCallback(() => {
-    setAgentLoadError(false)
-    getAgentList().then((list) => {
-      const agents = list.map((a) => ({ id: a.id, name: a.name, icon: a.avatar || '', persona: a.persona, model: a.model || '', temperature: a.temperature ?? 0.7, orchestration: a.orchestration || '' }))
-      setAllAgents(agents)
-      if (agents.length > 0) {
-        // 优先使用 URL 中的 agentId，确保数据一致性
-        const agentIdFromUrl = searchParams.get('agentId')
-        const foundAgent = agentIdFromUrl
-          ? agents.find((a) => a.id === agentIdFromUrl)
-          : null
-        // 如果 URL 中的 agentId 对应的智能体不存在，则使用第一个智能体
-        setSelectedAgent(foundAgent ?? agents[0])
-      }
-    }).catch((err) => {
-      console.error('加载智能体列表失败', err)
-      setAgentLoadError(true)
-      message.error('加载智能体列表失败')
-    })
-  }, [searchParams])
-
-  useEffect(() => {
-    loadAgents()
-  }, [loadAgents])
-
-  useEffect(() => {
-    if (!selectedAgent) return
-
-    // 检查是否有缓存的会话状态
-    const cached = agentSessionsRef.current.get(selectedAgent.id)
-    if (cached) {
-      replaceSession(cached.conversationId, cached.messages)
-      loadConversations()
-      return
-    }
-
-    // 从 URL 获取 conversationId，验证是否属于当前智能体
-    const conversationIdFromUrl = searchParams.get('conversationId')
-    if (conversationIdFromUrl) {
-      startNewConversation()
-      // 先加载对话列表，验证 conversationId 是否属于当前智能体
-      loadConversations().then((list) => {
-        const conversationBelongsToAgent = list.some((c) => c.id === conversationIdFromUrl)
-        if (conversationBelongsToAgent) {
-          // 对话属于当前智能体，加载该对话
-          loadConversationMessages(conversationIdFromUrl).catch(() => {
-            // 如果加载失败，显示新对话
-            startNewConversation()
-          })
-        } else {
-          // 对话不属于当前智能体，显示新对话
-          startNewConversation()
-        }
-      })
-    } else {
-      // 默认显示新对话，不自动加载最近对话
-      startNewConversation()
-      loadConversations()
-    }
-
-  }, [loadConversations, loadConversationMessages, replaceSession, selectedAgent, searchParams, startNewConversation])
 
   const handleNewChat = useCallback(() => {
     stopChat()
@@ -270,26 +128,6 @@ export function HomepageIndex() {
       },
     })
   }, [conversationId, loadConversations, startNewConversation])
-
-  // C2: 智能体切换时保存/恢复会话状态
-  const handleAgentSwitch = useCallback((agentId: string) => {
-    const agent = allAgents.find((a) => a.id === agentId)
-    if (!agent) return
-
-    // 保存当前会话状态
-    if (selectedAgent) {
-      agentSessionsRef.current.set(selectedAgent.id, {
-        conversationId,
-        messages,
-      })
-    }
-
-    // 中止当前流
-    stopChat()
-
-    // 切换智能体
-    setSelectedAgent(agent)
-  }, [allAgents, selectedAgent, conversationId, messages, stopChat])
 
   const scrollToBottom = (smooth = true) => {
     userScrolledUpRef.current = false // 重置滚动标志
@@ -603,6 +441,26 @@ export function HomepageIndex() {
           ) : (
             <>
               <MarkdownRenderer content={item.text} isStreaming={isStreaming} />
+              {item.generatedImages && item.generatedImages.length > 0 && (
+                <div className={styles.generatedImageList}>
+                  {item.generatedImages.map((img) => (
+                    <a
+                      key={img.fileId}
+                      href={img.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={styles.generatedImageLink}
+                      title={img.prompt || '生成图片'}
+                    >
+                      <img
+                        src={img.url}
+                        alt={img.prompt || '生成图片'}
+                        className={styles.generatedImage}
+                      />
+                    </a>
+                  ))}
+                </div>
+              )}
               <ChatAttachmentList
                 attachments={item.attachments}
                 imageClassName={styles.messageFile}
@@ -777,6 +635,8 @@ export function HomepageIndex() {
           <div className={styles.leftSelect}>
             <Select
               className={styles.agentSelect}
+              popupClassName={styles.agentSelectPopup}
+              popupMatchSelectWidth
               value={selectedAgent?.id}
               placeholder="选择智能体"
               notFoundContent={
@@ -797,11 +657,11 @@ export function HomepageIndex() {
               options={allAgents.map((agt) => ({
                 value: agt.id,
                 label: (
-                  <span>
-                    <Avatar size={18} src={agt.icon} style={{ marginRight: 6 }}>
+                  <span className={styles.agentOption}>
+                    <Avatar size={18} src={agt.icon} className={styles.agentOptionAvatar}>
                       {agt.name[0]}
                     </Avatar>
-                    {agt.name}
+                    <span className={styles.agentOptionName} title={agt.name}>{agt.name}</span>
                   </span>
                 ),
               }))}

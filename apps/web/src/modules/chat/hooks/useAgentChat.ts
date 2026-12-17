@@ -33,9 +33,11 @@ interface UseAgentChatOptions {
   appendDebugItems?: boolean;
   appendErrorItems?: boolean;
   onRunFinished?: () => void;
+  /** conversationId 变化时回调（新建/切换/首次创建会话），供调用方持久化到 URL 或缓存。 */
+  onConversationIdChange?: (conversationId: string | null) => void;
 }
 
-interface SendMessageInput {
+export interface SendMessageInput {
   content: string;
   displayContent?: string;
   attachments?: ChatAttachment[];
@@ -68,10 +70,14 @@ export function useAgentChat(options: UseAgentChatOptions) {
   const toolCallsRef = useRef<ToolCallData[]>([]);
   const contentRef = useRef('');
   const flushFrameRef = useRef(0);
+  // 用 ref 持有最新回调，避免 setConversationId 依赖变化引起下游 useCallback 连锁重建。
+  const onConversationIdChangeRef = useRef(options.onConversationIdChange);
+  onConversationIdChangeRef.current = options.onConversationIdChange;
 
   const setConversationId = useCallback((value: string | null) => {
     conversationIdRef.current = value;
     setConversationIdState(value);
+    onConversationIdChangeRef.current?.(value);
   }, []);
 
   const updateToolCalls = useCallback((updater: (items: ToolCallData[]) => ToolCallData[]) => {

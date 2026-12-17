@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Spin } from 'antd';
 import { WorkspaceProvider } from '../modules/workspace/workspace-context';
+import { ChatSessionProvider } from '../modules/chat/chat-session-context';
 import { RedirectIfAuth, RequireAuth, RootRedirect } from './auth-guard';
 import { LegacyRedirectRoutes } from './legacy-redirects';
 import { StrictMode } from 'react';
@@ -52,7 +53,9 @@ function ProtectedAppLayout() {
   return (
     <RequireAuth>
       <WorkspaceProvider>
-        <AppLayout />
+        <ChatSessionProvider>
+          <AppLayout />
+        </ChatSessionProvider>
       </WorkspaceProvider>
     </RequireAuth>
   );

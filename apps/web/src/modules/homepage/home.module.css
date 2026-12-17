@@ -356,9 +356,10 @@
   padding: 0 0 0 2px;
 }
 
+/* 固定宽度：选中项名字再长也不撑动选择框，超出部分省略 */
 .agentSelect {
-  width: auto;
-  min-width: 120px;
+  width: 200px;
+  max-width: 100%;
 }
 
 .agentSelect :global(.ant-select-selector) {
@@ -371,6 +372,45 @@
 
 .agentSelect :global(.ant-select-selection-item) {
   color: #506070;
+  min-width: 0;
+}
+
+/* 选中项 / 下拉项共用的行结构 */
+.agentOption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.agentOptionAvatar {
+  flex-shrink: 0;
+}
+
+.agentOptionName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 下拉面板：宽度跟随选择框，选项 hover 只做位移动效 */
+.agentSelectPopup :global(.ant-select-item-option) {
+  transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.agentSelectPopup :global(.ant-select-item-option):hover {
+  transform: translateX(2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agentSelectPopup :global(.ant-select-item-option) {
+    transition: none !important;
+  }
+  .agentSelectPopup :global(.ant-select-item-option):hover {
+    transform: none !important;
+  }
 }
 
 .centerInput{
@@ -581,6 +621,29 @@
 
 .messageFileTag {
   margin-top: 6px;
+}
+
+/* 消息中回显的 AI 生成图片 */
+.generatedImageList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.generatedImageLink {
+  display: inline-block;
+  border-radius: 10px;
+  overflow: hidden;
+  line-height: 0;
+  border: 1px solid #e5e7eb;
+}
+
+.generatedImage {
+  display: block;
+  width: 220px;
+  max-width: 100%;
+  height: auto;
 }
 
 /* ── Phase B 新增样式 ── */
