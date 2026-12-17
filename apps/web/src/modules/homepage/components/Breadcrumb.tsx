@@ -40,8 +40,12 @@ function matchBreadcrumb(pathname: string): BreadcrumbItem[] {
     const [key, items] = matched[0];
     const suffix = pathname.slice(key.length).replace(/^\//, '');
     if (suffix) {
-      // 动态段（如 agentId）附加为最后一级
-      return [...items, { title: suffix }];
+      // 动态段（如文档 ID / agentId）作为最后一级；
+      // 其父级补上 path，使其可点击返回列表页（原先映射项多无 path，导致详情页无法返回）
+      const parentItems = items.map((item, index) =>
+        index === items.length - 1 && !item.path ? { ...item, path: key } : item,
+      );
+      return [...parentItems, { title: suffix }];
     }
     return items;
   }

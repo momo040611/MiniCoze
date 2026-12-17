@@ -29,7 +29,18 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
         return;
       }
 
-      const workspaceId = await getCurrentWorkspaceId();
+      // 以刚拉取的列表为准校验缓存 ID：缓存可能指向已删除 / 已退出的工作区，
+      // 直接请求详情会 403/404，导致明明有可用工作区却提示"加载失败"。
+      let workspaceId: string;
+      try {
+        workspaceId = await getCurrentWorkspaceId();
+      } catch {
+        workspaceId = workspaceList[0].id;
+      }
+      if (!workspaceList.some((w) => w.id === workspaceId)) {
+        workspaceId = workspaceList[0].id;
+      }
+
       const detail = await getWorkspace(workspaceId);
       setCurrentWorkspace(detail);
       persistWorkspaceId(detail.id);
